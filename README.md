@@ -1,6 +1,6 @@
 # Predicting Forest Cover Type (DSCI 573 – Group 29)
 
-**Team:** Jingnan Huang (jaylonh), Yuvraj Singh Walia (yuvrajw), Luis Flores Campos (itslm), Cesar Figueroa Socarras (cfigue09)
+**Team:** Jingnan Huang (jaylonh), Yuvraj Singh Walia (yuvrajw), Luis Mario Flores Campos (itslm), Cesar Figueroa Socarras (cfigue09)
 
 ## Problem
 
