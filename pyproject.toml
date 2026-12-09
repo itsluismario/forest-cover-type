@@ -5,7 +5,11 @@ requires-python = ">=3.14"
 dependencies = [
     "altair==6.3.0",
     "jupyterlab==4.6.7",
+    "matplotlib==3.11.2",
     "numpy==2.5.5",
+    "optuna==5.1.0",
     "pandas==3.1.2",
     "scikit-learn==1.9.1",
+    "shap==0.54.1",
+    "xgboost==3.4.1",
 ]
