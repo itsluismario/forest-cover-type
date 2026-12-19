@@ -1,0 +1,47 @@
+project:
+  type: website
+  output-dir: docs
+  # Only render the landing page. Without this, Quarto would also try to
+  # execute notebooks/*.ipynb (which need data that is not committed) and README.md.
+  render:
+    - index.qmd
+
+website:
+  title: "Forest Cover Type · DSCI 573 · Group 29"
+  navbar: false
+
+format:
+  html:
+    theme: cosmo
+    css: styles.css
+    toc: true
+    toc-location: left
+    toc-title: "On this page"
+    toc-depth: 2
+    page-layout: full
+    smooth-scroll: true
+    embed-resources: false
+    include-in-header:
+      text: |
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+    include-after-body:
+      text: |
+        <script>
+        (function () {
+          function fill(r) {
+            var min = parseFloat(r.min || 0), max = parseFloat(r.max || 100), v = parseFloat(r.value);
+            r.style.setProperty("--pct", ((v - min) / (max - min) * 100) + "%");
+          }
+          function all() { document.querySelectorAll('input[type="range"]').forEach(fill); }
+          document.addEventListener("input", function (e) {
+            if (e.target && e.target.type === "range") fill(e.target);
+            else setTimeout(all, 0);
+          });
+          window.addEventListener("load", function () { all(); setInterval(all, 800); });
+        })();
+        </script>
+
+execute:
+  echo: false
+  warning: false

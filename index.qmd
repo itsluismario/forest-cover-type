@@ -1,0 +1,879 @@
+---
+pagetitle: "Predicting Forest Cover Type · Master in Data Science"
+---
+
+::: hero
+<img src="ubc-logo.png" alt="UBC" class="ubc-logo" onerror="this.style.display='none'">
+
+# Predicting Forest Cover Type {.unlisted}
+
+<p class="sub">Which tree species dominates a 30 m × 30 m patch of the Roosevelt National Forest (Colorado)? We predict it from cartographic variables only — elevation, slope, distances to water, roads and fire points, wilderness area and soil type.</p>
+
+<div class="kpis">
+<div class="kpi"><div class="v">0.950</div><div class="l">Test Macro F1</div></div>
+<div class="kpi"><div class="v">0.973</div><div class="l">Test accuracy</div></div>
+<div class="kpi"><div class="v">0.849</div><div class="l">5-fold CV Macro F1</div></div>
+<div class="kpi"><div class="v">581,012</div><div class="l">Forest cells · 7 classes</div></div>
+</div>
+
+<p class="program">Master in Data Science</p>
+
+<p class="team">Jingnan Huang, Yuvraj Singh Walia, Luis Mario Flores Campos (<a href="mailto:itsluismario@gmail.com" style="color:#fff;">itsluismario@gmail.com</a>), Cesar Figueroa Socarras</p>
+:::
+
+```{ojs}
+//| echo: false
+// ---- Shared palette and data (pre-computed from notebooks/milestone1.ipynb and milestone2.ipynb) ----
+pal = ({forest: "#1f4d32", pine: "#2f6b45", moss: "#6a994e", sage: "#a7c4a0",
+        amber: "#d98e32", bark: "#6b4f3a", grey: "#b9c4bb", red: "#b5523b", ink: "#1d2a22"})
+
+classes = [
+  {id: 1, name: "Spruce/Fir",        n: 169472, support: 42368, p: 0.976, r: 0.970, f1: 0.973},
+  {id: 2, name: "Lodgepole Pine",    n: 226640, support: 56661, p: 0.975, r: 0.981, f1: 0.978},
+  {id: 3, name: "Ponderosa Pine",    n: 28603,  support: 7151,  p: 0.969, r: 0.975, f1: 0.972},
+  {id: 4, name: "Cottonwood/Willow", n: 2198,   support: 549,   p: 0.928, r: 0.851, f1: 0.888},
+  {id: 5, name: "Aspen",             n: 7594,   support: 1899,  p: 0.940, r: 0.895, f1: 0.917},
+  {id: 6, name: "Douglas-fir",       n: 13894,  support: 3473,  p: 0.951, r: 0.954, f1: 0.953},
+  {id: 7, name: "Krummholz",         n: 16408,  support: 4102,  p: 0.975, r: 0.970, f1: 0.973}
+].map(d => ({...d, label: `${d.id} · ${d.name}`}))
+
+totalTrain = d3.sum(classes, d => d.n)
+
+// Vertical offset that centres a label inside a bar of a band scale (padding 0.1)
+bandDy = (height, marginTop, marginBottom, n) => 0.45 * (height - marginTop - marginBottom) / (n + 0.1)
+```
+
+## At a glance {#glance}
+
+::::: {.cards}
+:::: card-lite
+#### The question
+Given only a map-based description of a 30 m × 30 m patch of forest (how high it is, which way it faces, how far it is from water, roads and past fires, its soil and wilderness area), **which of 7 tree cover types dominates it?**
+::::
+:::: card-lite
+#### Why it matters
+Forestry departments, conservation agencies and wildfire teams need to know what grows where, but **field surveys are slow and often impractical** in mountain terrain. A model built on cheap, always-available map data can fill the gaps.
+::::
+:::: card-lite
+#### What we did
+Compared a naive baseline, a linear model, a random forest and a gradient-boosted model (XGBoost). We engineered four new features, tuned the best model with Optuna and explained its decisions with SHAP.
+::::
+:::: card-lite
+#### What we found
+The tuned XGBoost reached **0.950 Macro F1 and 0.973 accuracy** on 116,203 untouched test cells. It leans mostly on **elevation and water-related features**, and struggles most with the rarest class (Cottonwood/Willow).
+::::
+:::::
+
+## 1. The problem and why it matters {#problem}
+
+**The task.** Each row of the dataset (Covertype, 581,012 rows × 55 columns) is one 30 m × 30 m cell of the Roosevelt National Forest in northern Colorado. The target, `Cover_Type`, takes 7 values, so this is a **7-class classification** problem.
+
+**Why only map data?** All 54 features are static geographic measurements: they can be computed for any location from a terrain model, a road map and a soil map, with **no satellite imagery and no field visit**. That is exactly what makes the model useful where surveys are impractical. It also means there is no target leakage — nothing in the inputs is measured *after* or *because of* the tree species.
+
+**Data quality.** The dataset has **0 missing values and 0 duplicate rows**, and every column is an integer, so no imputation or cleaning was needed.
+
+**The catch: class imbalance.** Two classes make up about 85% of the data, while Class 4 is under 0.5%. A model can look accurate while ignoring every rare species.
+
+```{ojs}
+viewof distView = Inputs.radio(["Rows", "% of training set", "Rows (log scale)"], {value: "Rows", label: "View"})
+```
+
+```{ojs}
+Plot.plot({
+  height: 340, marginLeft: 150, marginRight: 70,
+  x: {
+    type: distView.includes("log") ? "log" : "linear",
+    label: distView === "% of training set" ? "Share of training rows (%)" : "Training rows",
+    grid: true, nice: true
+  },
+  y: {label: null, domain: classes.map(d => d.label)},
+  marks: [
+    Plot.barX(classes, {
+      y: "label",
+      x: d => distView === "% of training set" ? 100 * d.n / totalTrain : d.n,
+      fill: d => d.id <= 2 ? pal.pine : d.id === 4 ? pal.amber : pal.sage,
+      title: d => `${d.name}\n${d.n.toLocaleString()} rows (${(100 * d.n / totalTrain).toFixed(2)}%)`
+    }),
+    Plot.text(classes, {
+      y: "label",
+      x: d => distView === "% of training set" ? 100 * d.n / totalTrain : d.n,
+      text: d => distView === "% of training set" ? `${(100 * d.n / totalTrain).toFixed(1)}%` : d.n.toLocaleString(),
+      dx: 6, textAnchor: "start", fill: pal.ink
+    })
+  ]
+})
+```
+
+### The 7 cover types
+
+Elevation separates the classes strongly in our EDA, so each type below is tied to where it grows.
+
+::::: {.cards}
+:::: card-lite
+#### 1 · Spruce/Fir
+Subalpine forest. Grows in an elevation zone right next to Lodgepole Pine, so the two are the most mixed-up pair.
+::::
+:::: card-lite
+#### 2 · Lodgepole Pine
+The most common class (~49%). The primary species of the Rawah wilderness area.
+::::
+:::: card-lite
+#### 3 · Ponderosa Pine
+Lower-elevation forest, sharing terrain with Douglas-fir and Cottonwood/Willow.
+::::
+:::: card-lite
+#### 4 · Cottonwood/Willow
+The rarest class (0.47%). Riparian (grows along water) at the lowest elevations, about 2,000–2,400 m.
+::::
+:::: card-lite
+#### 5 · Aspen
+A broadleaf species. In our random forest, 54.5% of Aspen cells were predicted as Lodgepole Pine.
+::::
+:::: card-lite
+#### 6 · Douglas-fir
+Lower-elevation conifer, often mistaken for Ponderosa Pine.
+::::
+:::: card-lite
+#### 7 · Krummholz
+Stunted, wind-shaped trees at the treeline, at the highest elevations: about 3,200–3,600 m.
+::::
+:::::
+
+## 2. What does each feature mean? {#dictionary}
+
+The model sees **54 original features** (plus 4 we engineered). Filter by group or search by name. Definitions follow the UCI Covertype documentation; ranges come from our EDA.
+
+```{ojs}
+featureData = [
+  {name: "Elevation", group: "Terrain", unit: "m above sea level", range: "≈ 1,860 – 3,858",
+   meaning: "Height of the cell above sea level.",
+   why: "The single strongest signal. Each species lives in its own elevation band, from Cottonwood/Willow at the bottom to Krummholz at the treeline."},
+  {name: "Aspect", group: "Terrain", unit: "degrees (0–360)", range: "0 – 360",
+   meaning: "Compass direction the slope faces. 0° = north, 90° = east, 180° = south.",
+   why: "North-facing slopes are cooler and moister than south-facing ones, which changes what can grow. It is cyclical (0° ≈ 360°), so we replaced it with Aspect_sin and Aspect_cos."},
+  {name: "Slope", group: "Terrain", unit: "degrees", range: "0 – 66",
+   meaning: "Steepness of the terrain.",
+   why: "Steepness changes drainage and soil conditions, which influence which trees establish."},
+  {name: "Horizontal_Distance_To_Hydrology", group: "Water", unit: "m", range: "—",
+   meaning: "Horizontal distance to the nearest surface water feature (stream, lake).",
+   why: "Water availability drives riparian species such as Cottonwood/Willow, our rarest class."},
+  {name: "Vertical_Distance_To_Hydrology", group: "Water", unit: "m", range: "—",
+   meaning: "Vertical distance to the nearest surface water feature. Negative values mean the cell sits below the water.",
+   why: "Tells us whether the cell is in a valley bottom or high above the stream. Combined with Elevation it gives Elevation_Of_Water."},
+  {name: "Hillshade_9am", group: "Sunlight", unit: "index (0–254)", range: "0 – 254",
+   meaning: "How brightly the terrain is lit at 9 am in summer (a shaded-relief index; 0 = dark, 254 = fully lit).",
+   why: "Captures slope and aspect together: a cell shaded in the morning is cooler and moister. In the model it ranked 11th–13th by SHAP."},
+  {name: "Hillshade_Noon", group: "Sunlight", unit: "index (0–254)", range: "0 – 254",
+   meaning: "Illumination of the terrain at noon in summer.",
+   why: "Same idea at midday. The three hillshade variables are naturally correlated."},
+  {name: "Hillshade_3pm", group: "Sunlight", unit: "index (0–254)", range: "0 – 254",
+   meaning: "Illumination of the terrain at 3 pm in summer.",
+   why: "Same idea in the afternoon: separates east-facing from west-facing exposure."},
+  {name: "Horizontal_Distance_To_Roadways", group: "Roads & fire", unit: "m", range: "0 – ≈ 7,117",
+   meaning: "Horizontal distance to the nearest road.",
+   why: "A proxy for accessibility and human influence. Third most important feature by SHAP (0.53)."},
+  {name: "Horizontal_Distance_To_Fire_Points", group: "Roads & fire", unit: "m", range: "—",
+   meaning: "Horizontal distance to the nearest wildfire ignition point.",
+   why: "Fire history shapes forest composition. Fourth most important feature by SHAP (0.43)."},
+  {name: "Wilderness_Area1–4", group: "Location (categorical)", unit: "0 / 1 (4 columns)", range: "one-hot",
+   meaning: "Which of four wilderness areas the cell is in: 1 Rawah, 2 Neota, 3 Comanche Peak, 4 Cache la Poudre.",
+   why: "Location carries real information: Rawah is dominated by Lodgepole Pine, Neota (the highest) by Spruce/Fir and Cache la Poudre (the lowest) by Ponderosa, Douglas-fir and Cottonwood/Willow."},
+  {name: "Soil_Type1–40", group: "Location (categorical)", unit: "0 / 1 (40 columns)", range: "one-hot",
+   meaning: "Which of 40 soil types the cell has. Exactly one column is 1 per row, the rest are 0 (one-hot encoding).",
+   why: "Some soils are rare but very telling: they top the built-in XGBoost importance. One soil (Soil_Type15) is constant in our subsample and was dropped."},
+  {name: "Aspect_sin", group: "Engineered", unit: "−1 … 1", range: "−1 – 1",
+   meaning: "sin(Aspect). The east–west component of the slope direction.",
+   why: "Makes 359° and 1° neighbours instead of 358 apart."},
+  {name: "Aspect_cos", group: "Engineered", unit: "−1 … 1", range: "−1 – 1",
+   meaning: "cos(Aspect). The north–south component of the slope direction.",
+   why: "Separates cool north-facing from warm south-facing slopes. In the SHAP top 10 (0.21)."},
+  {name: "Distance_To_Hydrology", group: "Engineered", unit: "m", range: "—",
+   meaning: "Straight-line distance to water: √(horizontal² + vertical²).",
+   why: "How close the water really is depends on both distances. Trees struggle to build this diagonal on their own. In the SHAP top 10 (0.20)."},
+  {name: "Elevation_Of_Water", group: "Engineered", unit: "m", range: "—",
+   meaning: "Elevation − vertical distance to water: the elevation of the nearest water source.",
+   why: "Places the cell within its drainage. The second most important feature by SHAP (1.72)."},
+  {name: "Cover_Type", group: "Target", unit: "class 1–7", range: "1 – 7",
+   meaning: "The label we predict: the dominant tree species or cover type of the cell.",
+   why: "The target. It is never used as an input."}
+]
+groupColors = ({"Terrain": "#2f6b45", "Water": "#3a7ca5", "Sunlight": "#d98e32", "Roads & fire": "#b5523b",
+                "Location (categorical)": "#6b4f3a", "Engineered": "#7a5c99", "Target": "#1d2a22"})
+```
+
+```{ojs}
+viewof featGroup = Inputs.radio(["All", "Terrain", "Water", "Sunlight", "Roads & fire", "Location (categorical)", "Engineered", "Target"], {value: "All", label: "Group"})
+```
+
+```{ojs}
+viewof featQuery = Inputs.text({placeholder: "Search a feature or a word (e.g. water, north, soil)…", label: "Search", width: 420})
+```
+
+```{ojs}
+{
+  const q = (featQuery || "").trim().toLowerCase();
+  const rows = featureData.filter(d =>
+    (featGroup === "All" || d.group === featGroup) &&
+    (!q || (d.name + " " + d.meaning + " " + d.why + " " + d.group).toLowerCase().includes(q)));
+  if (!rows.length) return html`<p class="muted">No feature matches that search.</p>`;
+  return html`<div class="dict">${rows.map(d => html`
+    <div class="dict-row">
+      <div class="dict-name">
+        <code>${d.name}</code>
+        <span class="tag" style="background:${groupColors[d.group]}">${d.group}</span>
+        <div class="dict-meta">${d.unit}${d.range && d.range !== "—" ? html` · <span>${d.range}</span>` : ""}</div>
+      </div>
+      <div class="dict-body">
+        <p><b>What it is.</b> ${d.meaning}</p>
+        <p><b>Why it matters.</b> ${d.why}</p>
+      </div>
+    </div>`)}</div>`;
+}
+```
+
+## 3. Key ideas, explained {#concepts}
+
+Short definitions of the concepts used in this project, each with *why we needed it here*.
+
+::::: {.cards}
+:::: card-lite
+#### Classification & class imbalance
+Predicting one of several categories. With **imbalance**, some categories are far rarer than others. Here Classes 1–2 hold ~85% of rows; a model can score well by ignoring the rest.
+::::
+:::: card-lite
+#### Accuracy vs. Macro F1
+**Accuracy** = share of correct predictions. **F1** balances *precision* (when I predict a class, how often am I right?) and *recall* (of all true cells of that class, how many did I find?). **Macro F1** averages F1 over classes equally. *We use it because every species matters, not only the common ones.*
+::::
+:::: card-lite
+#### Train / validation / test
+**Train** data fits the model; **validation** data is used to compare and tune; **test** data is locked away until the very end for one honest final score. *Our test set (116,203 rows) was scored exactly once.*
+::::
+:::: card-lite
+#### Stratified 5-fold cross-validation
+The training data is split into 5 parts; the model trains on 4 and is scored on the 5th, five times over. **Stratified** keeps each class's proportion in every fold. *Essential for Class 4, which has only ~47 rows per fold.*
+::::
+:::: card-lite
+#### Overfitting & underfitting
+**Underfitting**: too simple, poor on both train and validation. **Overfitting**: memorizes the training data (train 1.000) and does worse on new data. *What matters is the validation score, not the gap by itself.*
+::::
+:::: card-lite
+#### Pipeline & data leakage
+**Leakage** happens when information from validation data sneaks into training, making scores look better than they are. Putting scaling and feature steps inside a **Pipeline** refits them on each training fold only.
+::::
+:::: card-lite
+#### Standardization & one-hot encoding
+**StandardScaler** puts numeric features on the same scale (mean 0, std 1) so large-range features do not dominate linear models. **One-hot** features (soil, wilderness) are already 0/1, so we pass them through unchanged.
+::::
+:::: card-lite
+#### Logistic regression
+A **linear** model: each feature gets a weight per class and the weights are added up. Easy to interpret, but it can only draw straight boundaries. *Our interpretable benchmark.*
+::::
+:::: card-lite
+#### Random forest
+Many decision trees trained on random samples that **vote**. Trees can learn non-linear rules like "elevation between X and Y *and* this soil". *Our first strong model.*
+::::
+:::: card-lite
+#### Gradient boosting (XGBoost)
+Trees built **one after another**, each one correcting the mistakes of the previous ones. Usually the strongest model on tabular data once tuned. *Our final model.*
+::::
+:::: card-lite
+#### Hyperparameters & Optuna
+**Hyperparameters** are settings you choose before training (tree depth, learning rate…). **Optuna** searches for good values automatically, trying a configuration, scoring it by cross-validation and using the results to pick the next one.
+::::
+:::: card-lite
+#### Feature importance: gain vs. SHAP
+**Gain**: average improvement per split that uses a feature. **SHAP**: how much each feature pushes each individual prediction, averaged over many rows. *They can disagree — we trust SHAP for overall influence.*
+::::
+:::: card-lite
+#### Spatial autocorrelation
+Nearby places are alike. Neighbouring 30 m cells often have the same species, so a random split can put "twins" in train and test. *This is why our scores may be optimistic for a brand-new area.*
+::::
+:::::
+
+**Try it — why F1 and not an average?** F1 is the *harmonic* mean of precision and recall, so it is dragged down by whichever is weaker. Move the sliders:
+
+```{ojs}
+viewof prec = Inputs.range([0, 1], {value: 0.9, step: 0.01, label: "Precision", width: 760})
+```
+
+```{ojs}
+viewof rec = Inputs.range([0, 1], {value: 0.3, step: 0.01, label: "Recall", width: 760})
+```
+
+```{ojs}
+{
+  const f1 = (prec + rec) === 0 ? 0 : 2 * prec * rec / (prec + rec);
+  const avg = (prec + rec) / 2;
+  return Plot.plot({
+    height: 170, marginLeft: 190, marginRight: 50,
+    x: {domain: [0, 1], grid: true, label: "Score"},
+    y: {label: null},
+    marks: [
+      Plot.barX([
+        {k: "Simple average", v: avg},
+        {k: "F1 (harmonic mean)", v: f1}
+      ], {y: "k", x: "v", fill: d => d.k.startsWith("F1") ? pal.amber : pal.grey,
+          title: d => `${d.k}: ${d.v.toFixed(3)}`}),
+      Plot.text([
+        {k: "Simple average", v: avg},
+        {k: "F1 (harmonic mean)", v: f1}
+      ], {y: "k", x: "v", text: d => d.v.toFixed(3), dx: 6, textAnchor: "start"}),
+      Plot.ruleX([0])
+    ]
+  });
+}
+```
+
+<p class="muted">A model that finds only 30% of a rare class but is right 90% of the time when it predicts it looks fine on average (0.60) — F1 says 0.45. That honesty is why we optimize Macro F1.</p>
+
+## 4. What we did and why, step by step {#steps}
+
+<div class="stepcards">
+
+<div class="stepcard"><div class="stepnum">1</div><div class="stepbody"><h4>Split the data: stratified 80/20</h4>
+<p><b>What.</b> 464,809 training rows and 116,203 test rows (<code>random_state=123</code>). The test set stays locked until the end.</p>
+<p><b>Why.</b> <i>Stratified</i> keeps every class's proportion, so Class 4 is present in both sets. A locked test set gives an honest final score.</p>
+<p><b>Result.</b> Test set untouched until Section 9.</p></div></div>
+
+<div class="stepcard"><div class="stepnum">2</div><div class="stepbody"><h4>Use a 50,000-row subsample for development</h4>
+<p><b>What.</b> A stratified subsample (≈ 11%) of the training set for all comparisons and tuning.</p>
+<p><b>Why.</b> Five-fold CV with tree ensembles on 464,809 rows is slow; the subsample keeps experiments fast while all models are still compared on the same data.</p>
+<p><b>Cost.</b> CV scores underestimate the final model, and Class 4 has only ~236 rows here.</p></div></div>
+
+<div class="stepcard"><div class="stepnum">3</div><div class="stepbody"><h4>Explore and choose the metric</h4>
+<p><b>What.</b> Summary statistics, class counts, elevation by class.</p>
+<p><b>Why.</b> Numeric ranges differ wildly (Slope 0–66, Elevation ≈ 1,860–3,858, Roadways up to ≈ 7,117), <code>Aspect</code> is an angle, the hillshades are correlated and the classes are imbalanced.</p>
+<p><b>Decision.</b> Macro F1 with stratified 5-fold CV; accuracy only as a secondary check.</p></div></div>
+
+<div class="stepcard"><div class="stepnum">4</div><div class="stepbody"><h4>Preprocess inside a pipeline</h4>
+<p><b>What.</b> <code>StandardScaler</code> on the 10 numeric features; the 44 binary features pass through untouched.</p>
+<p><b>Why.</b> Scaling is needed for logistic regression, and the pipeline refits it on each training fold so validation data never leaks in.</p></div></div>
+
+<div class="stepcard"><div class="stepnum">5</div><div class="stepbody"><h4>Build models of increasing power</h4>
+<p><b>What.</b> Dummy → logistic regression → random forest → XGBoost.</p>
+<p><b>Why.</b> Each step answers a question: the dummy sets the floor, the linear model tests whether straight boundaries are enough (they are not), the forest shows that non-linear rules matter, and boosting squeezes out more.</p></div></div>
+
+<div class="stepcard"><div class="stepnum">6</div><div class="stepbody"><h4>Engineer features, try selection</h4>
+<p><b>What.</b> Four new features, then L1-based feature selection.</p>
+<p><b>Why.</b> To give models direct access to useful combinations (Section 6). Selection dropped 10 features without improving scores, so we did not keep it.</p></div></div>
+
+<div class="stepcard"><div class="stepnum">7</div><div class="stepbody"><h4>Tune with Optuna, explain with SHAP</h4>
+<p><b>What.</b> 20 refined trials, then gain and SHAP importances and individual-prediction explanations.</p>
+<p><b>Why.</b> Tuning gave the largest boost to boosting; SHAP tells us <i>what the model relies on</i>, which builds trust.</p></div></div>
+
+<div class="stepcard final"><div class="stepnum">8</div><div class="stepbody"><h4>Refit on all training data and test once</h4>
+<p><b>What.</b> Refit on 464,809 rows, then score the 116,203 test rows a single time.</p>
+<p><b>Why.</b> More data helps, and a single test evaluation avoids tuning to the test set.</p>
+<p><b>Result.</b> Macro F1 0.950, accuracy 0.973.</p></div></div>
+
+</div>
+
+## 5. The models and what they taught us {#models}
+
+Six models, same 5-fold CV on the 50,000-row subsample. Pick a metric to re-rank them.
+
+```{ojs}
+models = [
+  {name: "Dummy (most frequent)",              f1: 0.094, sd: 0.000, acc: 0.488, fit: 0.010, trainF1: 0.094},
+  {name: "Logistic regression (tuned)",        f1: 0.528, sd: 0.008, acc: 0.725, fit: 2.011, trainF1: 0.532},
+  {name: "Random forest (default)",            f1: 0.798, sd: 0.008, acc: 0.876, fit: 0.844, trainF1: 1.000},
+  {name: "Random forest + engineered feats",   f1: 0.810, sd: 0.009, acc: 0.881, fit: 0.928, trainF1: 1.000},
+  {name: "XGBoost (default)",                  f1: 0.803, sd: 0.010, acc: 0.858, fit: 2.084, trainF1: 0.958},
+  {name: "XGBoost (Optuna-tuned) — final",     f1: 0.849, sd: 0.008, acc: 0.908, fit: 13.621, trainF1: 1.000}
+]
+```
+
+```{ojs}
+viewof metric = Inputs.radio(
+  new Map([["Macro F1 (validation)", "f1"], ["Accuracy (validation)", "acc"], ["Fit time (seconds)", "fit"]]),
+  {value: "f1", label: "Metric"}
+)
+```
+
+```{ojs}
+{
+  const isTime = metric === "fit";
+  const sorted = [...models].sort((a, b) => isTime ? a[metric] - b[metric] : b[metric] - a[metric]);
+  return Plot.plot({
+    height: 330, marginLeft: 230, marginRight: 60,
+    x: {label: isTime ? "Seconds per fit (lower is faster)" : "Mean over 5 folds", grid: true, domain: isTime ? [0, 15] : [0, 1]},
+    y: {label: null, domain: sorted.map(d => d.name)},
+    marks: [
+      Plot.barX(sorted, {
+        y: "name", x: metric,
+        fill: d => d.name.includes("final") ? pal.amber : pal.pine,
+        title: d => `${d.name}\nMacro F1 ${d.f1.toFixed(3)} ± ${d.sd.toFixed(3)}\nAccuracy ${d.acc.toFixed(3)}\nFit time ${d.fit.toFixed(2)} s`
+      }),
+      Plot.text(sorted, {y: "name", x: metric, text: d => d[metric].toFixed(isTime ? 2 : 3), dx: 6, textAnchor: "start"}),
+      Plot.ruleX([0])
+    ]
+  });
+}
+```
+
+### The dummy baseline: why accuracy lies
+
+`DummyClassifier(strategy="most_frequent")` always predicts Class 2. It scores **~49% accuracy** purely because Class 2 is common, but its **Macro F1 is 0.094** because the other six classes get zero recall. That is the floor every real model must beat.
+
+### Linear model: elevation has opposite effects on different species
+
+The tuned logistic regression (`C = 100`, no class weights) reached Macro F1 **0.528**. It does not overfit (train 0.532 vs. validation 0.527), but it **underfits**: a straight-line boundary cannot capture how elevation, soil and water interact. Its coefficients are still reassuring: elevation pushes predictions toward high-elevation species and away from low-elevation ones.
+
+```{ojs}
+elevCoefs = [
+  {cls: "7 · Krummholz", v: 7.193},
+  {cls: "1 · Spruce/Fir", v: 3.324},
+  {cls: "6 · Douglas-fir", v: -3.299},
+  {cls: "3 · Ponderosa Pine", v: -3.489},
+  {cls: "4 · Cottonwood/Willow", v: -4.860}
+]
+Plot.plot({
+  height: 230, marginLeft: 170, marginRight: 60, marginTop: 20, marginBottom: 50,
+  x: {label: "Logistic-regression coefficient for Elevation (standardized)", grid: true, domain: [-6.5, 9]},
+  y: {label: null, domain: elevCoefs.map(d => d.cls)},
+  marks: [
+    Plot.barX(elevCoefs, {y: "cls", x: "v", fill: d => d.v > 0 ? pal.pine : pal.red,
+      title: d => `${d.cls}: ${d.v > 0 ? "+" : ""}${d.v}`}),
+    Plot.text(elevCoefs.filter(d => d.v > 0), {y: "cls", x: "v", text: d => "+" + d.v.toFixed(2),
+      dx: 6, dy: bandDy(230, 20, 50, elevCoefs.length), textAnchor: "start", fontWeight: 600}),
+    Plot.text(elevCoefs.filter(d => d.v <= 0), {y: "cls", x: "v", text: d => d.v.toFixed(2),
+      dx: -6, dy: bandDy(230, 20, 50, elevCoefs.length), textAnchor: "end", fontWeight: 600}),
+    Plot.ruleX([0])
+  ]
+})
+```
+
+<p class="muted">Selected classes shown. These are predictive associations, not causal effects.</p>
+
+### Random forest: the complexity dial
+
+Each setting below trades memorization against generalization. Dots show validation (green) and training (orange) Macro F1.
+
+```{ojs}
+rfRuns = [
+  {name: "max_depth = 10 (shallow)",       f1: 0.526, trainF1: 0.598},
+  {name: "min_samples_leaf = 5",           f1: 0.704, trainF1: 0.840},
+  {name: "max_depth = 20",                 f1: 0.749, trainF1: 0.928},
+  {name: "default (unlimited depth)",      f1: 0.798, trainF1: 1.000}
+]
+Plot.plot({
+  height: 230, marginLeft: 190, marginRight: 20,
+  x: {label: "Macro F1", domain: [0.4, 1.02], grid: true},
+  y: {label: null, domain: rfRuns.map(d => d.name)},
+  marks: [
+    Plot.ruleY(rfRuns, {y: "name", x1: "f1", x2: "trainF1", stroke: pal.grey, strokeWidth: 4}),
+    Plot.dot(rfRuns, {y: "name", x: "f1", r: 7, fill: pal.pine, title: d => `${d.name}\nvalidation ${d.f1.toFixed(3)}`}),
+    Plot.dot(rfRuns, {y: "name", x: "trainF1", r: 7, fill: pal.amber, title: d => `${d.name}\ntrain ${d.trainF1.toFixed(3)}`})
+  ]
+})
+```
+
+The unconstrained forest memorizes its training data (train 1.000, gap 0.202) **and still has the best validation score**. Every attempt to rein it in lowered validation Macro F1, because separating the rare classes needs deep trees. That is why a big gap alone does not make a model bad.
+
+### Overfitting vs. underfitting across all models
+
+```{ojs}
+Plot.plot({
+  height: 300, marginLeft: 230, marginRight: 20,
+  x: {label: "Macro F1", domain: [0, 1.02], grid: true},
+  y: {label: null, domain: models.map(d => d.name)},
+  marks: [
+    Plot.ruleY(models, {y: "name", x1: "f1", x2: "trainF1", stroke: pal.grey, strokeWidth: 4}),
+    Plot.dot(models, {y: "name", x: "f1", r: 7, fill: pal.pine,
+      title: d => `${d.name}\nvalidation: ${d.f1.toFixed(3)}`}),
+    Plot.dot(models, {y: "name", x: "trainF1", r: 7, fill: pal.amber,
+      title: d => `${d.name}\ntrain: ${d.trainF1.toFixed(3)}`})
+  ]
+})
+```
+
+<p style="font-size:0.88rem;color:#5d6d62;margin-top:-0.4rem;"><span style="color:#2f6b45;font-size:1.1rem;">●</span> validation &nbsp;&nbsp; <span style="color:#d98e32;font-size:1.1rem;">●</span> train</p>
+
+- **Underfitting:** the dummy and the logistic regression have tiny gaps but low scores — too simple for non-linear terrain relationships.
+- **Overfitting that still wins:** the tree models have large gaps but the best validation scores.
+- **Default XGBoost ≈ random forest** (0.803 vs. 0.798): boosting only pays off after tuning.
+- **Balanced sample weights did not help** (Macro F1 0.803 → 0.801, accuracy 0.858 → 0.836), so we dropped them.
+
+### Where the random forest got confused
+
+In the Milestone-1 random forest, rare classes had **high precision but low recall**: when it predicted a rare class it was usually right, but it predicted it too rarely. Macro recall was only 0.754, far below accuracy (0.876).
+
+::::: {.cards}
+:::: card-lite
+#### Aspen → Lodgepole Pine
+54.5% of Aspen cells were predicted as Lodgepole Pine, more than were predicted correctly (41.5%). Aspen has more samples than Cottonwood/Willow, so this is overlap with a majority class, not only small size.
+::::
+:::: card-lite
+#### Low-elevation trio
+Douglas-fir and Cottonwood/Willow were predicted as Ponderosa Pine 21.9% and 25.4% of the time. All three grow on lower-elevation terrain.
+::::
+:::: card-lite
+#### Subalpine neighbours
+13.5% of Spruce/Fir was predicted as Lodgepole Pine (and 6.9% the other way); Krummholz was predicted as Spruce/Fir 16.7% of the time. They sit in neighbouring elevation zones.
+::::
+:::::
+
+These mistakes make ecological sense: the model mostly confuses species that live at similar elevations.
+
+## 6. Feature engineering: giving the model better clues {#engineering}
+
+We added four features and dropped the raw `Aspect`. The three computations are row-by-row formulas, so nothing is learned from other rows or from the target — **no leakage**.
+
+<div class="feat"><code>Aspect_sin</code><div class="why">sin(Aspect). The east–west component of the slope direction.</div></div>
+<div class="feat"><code>Aspect_cos</code><div class="why">cos(Aspect). The north–south component. Together with <code>Aspect_sin</code> it fixes the "circle problem": 359° and 1° are neighbours, but as raw numbers they look 358 apart. Northern Colorado's north-facing slopes are cooler and moister, which affects, for example, Douglas-fir vs. Ponderosa Pine.</div></div>
+<div class="feat"><code>Distance_To_Hydrology</code><div class="why">Straight-line distance to water, √(horizontal² + vertical²). Water drives riparian cover such as Cottonwood/Willow, our rarest class, so one combined distance is a more direct signal.</div></div>
+<div class="feat"><code>Elevation_Of_Water</code><div class="why">Elevation − vertical distance to water: the elevation of the nearest water source, i.e. where the cell sits in its drainage (valley bottom vs. high above a stream). Two cells at the same elevation can have different cover types depending on this.</div></div>
+
+**Results.** The logistic regression improved only a little (**0.527 → 0.531**) but the random forest improved **0.798 → 0.810**. Axis-aligned trees struggle to approximate a diagonal like √(h² + v²) or a difference like `Elevation − Vertical_Distance` with few splits, so handing them these combinations directly helps. The transformer produces 57 columns.
+
+**Try it — aspect as a circle.** Drag the slider; 0° and 359° give almost the same pair of values.
+
+```{ojs}
+viewof aspect = Inputs.range([0, 359], {value: 310, step: 1, label: "Aspect (degrees from north)", width: 760})
+```
+
+```{ojs}
+{
+  const a = aspect * Math.PI / 180;
+  const s = Math.sin(a), c = Math.cos(a);
+  return html`<div class="widget-box compass-wrap">
+    <svg viewBox="-125 -125 250 250" width="230" height="230" role="img" aria-label="Compass showing the aspect direction">
+      <circle r="100" fill="#eef4ec" stroke="#a7c4a0" stroke-width="2"/>
+      <line x1="-100" y1="0" x2="100" y2="0" stroke="#d8e2d6"/>
+      <line x1="0" y1="-100" x2="0" y2="100" stroke="#d8e2d6"/>
+      <text y="-106" text-anchor="middle" font-size="13" fill="#1f4d32" font-weight="700">N</text>
+      <text y="118" text-anchor="middle" font-size="13" fill="#5d6d62">S</text>
+      <text x="110" y="5" text-anchor="middle" font-size="13" fill="#5d6d62">E</text>
+      <text x="-110" y="5" text-anchor="middle" font-size="13" fill="#5d6d62">W</text>
+      <line x1="0" y1="0" x2="${100 * s}" y2="${-100 * c}" stroke="#d98e32" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="${100 * s}" cy="${-100 * c}" r="8" fill="#d98e32"/>
+      <line x1="0" y1="0" x2="${100 * s}" y2="0" stroke="#2f6b45" stroke-width="2" stroke-dasharray="4 3"/>
+      <line x1="${100 * s}" y1="0" x2="${100 * s}" y2="${-100 * c}" stroke="#6b4f3a" stroke-width="2" stroke-dasharray="4 3"/>
+    </svg>
+    <table>
+      <tr><td>Raw <code>Aspect</code></td><td class="big-num">${aspect}°</td></tr>
+      <tr><td><code>Aspect_sin</code> (east–west)</td><td class="big-num">${s.toFixed(3)}</td></tr>
+      <tr><td><code>Aspect_cos</code> (north–south)</td><td class="big-num">${c.toFixed(3)}</td></tr>
+    </table>
+  </div>`;
+}
+```
+
+**Try it — hydrology features.**
+
+```{ojs}
+viewof hDist = Inputs.range([0, 1000], {value: 60, step: 5, label: "Horizontal distance to water (m)", width: 760})
+```
+
+```{ojs}
+viewof vDist = Inputs.range([-150, 300], {value: 8, step: 1, label: "Vertical distance to water (m)", width: 760})
+```
+
+```{ojs}
+viewof elev = Inputs.range([1850, 3850], {value: 3076, step: 1, label: "Elevation (m)", width: 760})
+```
+
+```{ojs}
+html`<div class="widget-box">
+  <div><code>Distance_To_Hydrology</code> = √(${hDist}² + ${vDist}²) = <span class="big-num">${Math.hypot(hDist, vDist).toFixed(1)} m</span></div>
+  <div style="margin-top:0.4rem;"><code>Elevation_Of_Water</code> = ${elev} − (${vDist}) = <span class="big-num">${elev - vDist} m</span></div>
+</div>`
+```
+
+### Feature selection: tried, and dropped
+
+Starting from 57 features, `VarianceThreshold` removed one constant column (`Soil_Type15`) and an L1-regularized selector removed nine rare soils (`Soil_Type7, 8, 9, 16, 18, 25, 27, 28, 36`), leaving **47 features**. Validation Macro F1 did not improve (random forest 0.810 → 0.810; logistic regression 0.531 → 0.529) while the selector slowed every fold. Tree models already ignore uninformative sparse columns, so **we kept all 57 features**.
+
+## 7. Gradient boosting and Optuna tuning {#tuning}
+
+**Why boosting?** The forest already showed that non-linear rules matter. Boosting builds trees one after another, each fixing the errors of the last. Default XGBoost scored 0.803 — no better than the forest — so tuning was the next lever.
+
+**What does each hyperparameter do?** These are the eight knobs Optuna searched, with the value of the best trial.
+
+<table class="params wide">
+<tr><th>Hyperparameter</th><th>What it controls</th><th>Best value</th></tr>
+<tr><td><code>n_estimators</code></td><td>Number of boosting rounds (trees).</td><td>500</td></tr>
+<tr><td><code>max_depth</code></td><td>Depth of each tree: deeper trees capture more interactions but overfit more.</td><td>12</td></tr>
+<tr><td><code>learning_rate</code></td><td>How much each new tree corrects the previous ones; lower is slower and steadier.</td><td>0.0928</td></tr>
+<tr><td><code>min_child_weight</code></td><td>Minimum evidence needed in a leaf; higher is more conservative.</td><td>3</td></tr>
+<tr><td><code>subsample</code></td><td>Fraction of rows each tree sees (adds randomness, reduces overfitting).</td><td>0.956</td></tr>
+<tr><td><code>colsample_bytree</code></td><td>Fraction of columns each tree sees.</td><td>0.854</td></tr>
+<tr><td><code>reg_alpha</code></td><td>L1 penalty on leaf weights (pushes small ones to zero).</td><td>0.756</td></tr>
+<tr><td><code>reg_lambda</code></td><td>L2 penalty on leaf weights (shrinks all of them).</td><td>0.332</td></tr>
+</table>
+
+**The search.** Optuna (TPE sampler) scored each configuration by 5-fold CV Macro F1 on the 50,000-row subsample. A first **5-trial** study (about 3 minutes) only reached 0.742 — all five trials picked low learning rates and shallow trees (depth 4–6), which limited the model. So we widened the space to deeper trees, higher learning rates and lighter regularization, included the default configuration as trial 0, and ran **20 trials** (about 23 minutes).
+
+```{ojs}
+stages = [
+  {stage: "XGBoost default",              score: 0.803,  note: "Starting point"},
+  {stage: "Random forest + features",     score: 0.810,  note: "Best model before boosting was tuned"},
+  {stage: "Optuna · initial (5 trials)",  score: 0.7416, note: "Search space too conservative, ~3 min"},
+  {stage: "Optuna · refined (20 trials)", score: 0.8540, note: "Best at trial 14, ~23 min"}
+]
+Plot.plot({
+  height: 250, marginLeft: 200, marginRight: 60,
+  x: {domain: [0.6, 0.9], label: "Mean CV Macro F1", grid: true},
+  y: {label: null, domain: stages.map(d => d.stage)},
+  marks: [
+    Plot.barX(stages, {
+      y: "stage", x1: 0.6, x2: "score",
+      fill: d => d.stage.includes("refined") ? pal.amber : d.stage.includes("initial") ? pal.grey : pal.pine,
+      title: d => `${d.stage}\n${d.score.toFixed(4)}\n${d.note}`
+    }),
+    Plot.text(stages, {y: "stage", x: "score", text: d => d.score.toFixed(3), dx: 6, textAnchor: "start"})
+  ]
+})
+```
+
+The refined study improved on default XGBoost by **+0.051** Macro F1 (and by 0.044 over the random forest with engineered features), and the fold-to-fold standard deviation fell from 0.010 to 0.006. The price is time: about **13.6 s per fit** versus 2.1 s for the default model. The tuned model still overfits (train 1.000), but its train–validation gap shrank from 0.155 to 0.146.
+
+::::: {.cards}
+:::: card-lite
+#### Which knobs mattered most?
+```{ojs}
+Plot.plot({
+  height: 190, marginLeft: 150, marginRight: 40,
+  x: {domain: [0, 0.5], label: "Relative importance", grid: true},
+  y: {label: null},
+  marks: [
+    Plot.barX([
+      {h: "subsample", v: 0.43},
+      {h: "reg_lambda", v: 0.22},
+      {h: "n_estimators", v: 0.18},
+      {h: "5 other params (combined)", v: 0.17}
+    ], {y: "h", x: "v", fill: d => d.h.includes("other") ? pal.grey : pal.pine,
+        title: d => `${d.h}: ${d.v}`, sort: {y: "-x"}})
+  ]
+})
+```
+<p style="font-size:0.82rem;color:#5d6d62;">Row sampling, L2 regularization and the number of rounds mattered most — but only within our search ranges and 20 trials, not as a universal ranking.</p>
+::::
+:::: card-lite
+#### Why this is not "the global best"
+Later trials scored similarly but slightly lower (diminishing returns), which does not prove we found the optimum. We only searched **20 trials on 11% of the data**, so a longer search on more data could improve things further.
+::::
+:::::
+
+## 8. What does the model look at? {#interpretation}
+
+A good score is not enough — we want to know *what the model relies on* and whether that makes sense.
+
+### Two ways of ranking features that disagree
+
+::::: {.cards}
+:::: card-lite
+#### Built-in importance (gain)
+Average loss reduction per split. Dominated by soil types: 9 of the top 10 features are soil indicators.
+
+<ol style="font-size:0.92rem;margin:0.6rem 0 0 1rem;padding:0;">
+<li><code>Soil_Type3</code> — 0.091</li>
+<li><code>Soil_Type36</code></li>
+<li><code>Soil_Type35</code></li>
+<li><code>Soil_Type39</code></li>
+<li><code>Soil_Type2</code></li>
+</ol>
+<p style="font-size:0.82rem;color:#5d6d62;margin-top:0.6rem;">Raw <code>Elevation</code> is not even in the top 15 by gain.</p>
+::::
+:::: card-lite
+#### SHAP (mean |SHAP|, 1,000 rows)
+Average contribution to the predictions over many cells.
+
+```{ojs}
+shapTop = [
+  {f: "Elevation", v: 1.96},
+  {f: "Elevation_Of_Water", v: 1.72},
+  {f: "Horizontal_Distance_To_Roadways", v: 0.53},
+  {f: "Horizontal_Distance_To_Fire_Points", v: 0.43},
+  {f: "Wilderness_Area1", v: 0.38},
+  {f: "Wilderness_Area4", v: 0.34}
+]
+Plot.plot({
+  height: 230, marginLeft: 215, marginRight: 40,
+  x: {label: "Mean |SHAP value|", grid: true, domain: [0, 2.3]},
+  y: {label: null},
+  marks: [
+    Plot.barX(shapTop, {y: "f", x: "v", sort: {y: "-x"},
+        fill: d => d.f.startsWith("Elevation") ? pal.amber : pal.pine,
+        title: d => `${d.f}: ${d.v}`}),
+    Plot.text(shapTop, {y: "f", x: "v", text: d => d.v.toFixed(2), dx: 5, textAnchor: "start"})
+  ]
+})
+```
+::::
+:::::
+
+<div class="note"><b>Why the rankings differ.</b> A rare soil type is used in only a few splits, but those splits can isolate small, almost pure groups of cells, so its <em>average</em> gain is high. SHAP averages over every row, and most rows have those soil columns at 0 — while elevation shifts nearly every prediction. Gain says which features make the cleanest splits; SHAP says which ones move predictions the most. We treat SHAP as the better measure of overall influence.</div>
+
+### What SHAP told us about the terrain
+
+- **It matches our expectations.** Elevation showed the clearest class separation in the EDA, and the logistic-regression coefficients also highlighted elevation, wilderness area and soil. Hillshade, important in the linear model, is less influential here (11th–13th by SHAP).
+- **Our engineered features paid off.** `Elevation_Of_Water` is the second most important feature; `Aspect_cos` (0.21) and `Distance_To_Hydrology` (0.20) are in the SHAP top 10, ahead of the original hydrology distances.
+- **Elevation has an inverted-U effect for Lodgepole Pine.** At middle elevations it raises the model's score for Lodgepole Pine, while at very low or very high elevations it strongly lowers it. That fits the geography: the lowest area (Cache la Poudre) is dominated by Ponderosa, Douglas-fir and Cottonwood/Willow, and the highest (Neota) by Spruce/Fir.
+- **Location agrees with the dataset documentation.** Being in `Wilderness_Area1` (Rawah) pushes toward Lodgepole Pine, the primary species there.
+
+### Explaining single predictions
+
+Both examples below are cells whose **true class is 4 (Cottonwood/Willow)**. Switch between them to see which features pushed the model.
+
+```{ojs}
+viewof shapCase = Inputs.radio(["Correct (predicted 4)", "Wrong (predicted 3)"], {value: "Correct (predicted 4)", label: "Example"})
+```
+
+```{ojs}
+{
+  const ok = shapCase.startsWith("Correct");
+  const data = ok ? [
+    {f: "Elevation", v: 6.73}, {f: "Soil_Type3", v: 5.35},
+    {f: "Elevation_Of_Water", v: 3.72}, {f: "Wilderness_Area4", v: 2.72}
+  ] : [
+    {f: "Elevation_Of_Water", v: 8.76}, {f: "Horizontal_Distance_To_Hydrology", v: 8.11},
+    {f: "Hillshade_9am", v: 6.95}, {f: "Elevation", v: 3.20}, {f: "Soil_Type3", v: -1.29}
+  ];
+  return html`<div>
+    ${Plot.plot({
+      height: 70 + 38 * data.length, marginLeft: 220, marginRight: 60, marginTop: 20, marginBottom: 50,
+      x: {label: "SHAP contribution to the predicted class score", grid: true, domain: [-3, 11]},
+      y: {label: null, domain: data.map(d => d.f)},
+      marks: [
+        Plot.barX(data, {y: "f", x: "v", fill: d => d.v >= 0 ? (ok ? pal.pine : pal.amber) : pal.red,
+          title: d => `${d.f}: ${d.v > 0 ? "+" : ""}${d.v}`}),
+        Plot.text(data.filter(d => d.v >= 0), {y: "f", x: "v", text: d => "+" + d.v.toFixed(2),
+          dx: 6, dy: bandDy(70 + 38 * data.length, 20, 50, data.length), textAnchor: "start", fontWeight: 600}),
+        Plot.text(data.filter(d => d.v < 0), {y: "f", x: "v", text: d => d.v.toFixed(2),
+          dx: -6, dy: bandDy(70 + 38 * data.length, 20, 50, data.length), textAnchor: "end", fontWeight: 600}),
+        Plot.ruleX([0])
+      ]
+    })}
+    <p class="muted">${ok
+      ? "Score goes from a base value of −3.411 to 18.864. Four features agree (elevation, soil, water elevation, wilderness area), so the model is confident and right."
+      : "Score goes from 0.094 to 25.708. Here the model leaned on water and morning-light features and gave little weight to elevation; Soil_Type3, a strong ally in the correct case, pushed against. It was very confident — and wrong."}
+    (Top contributors only.)</p>
+  </div>`;
+}
+```
+
+<div class="note warn"><b>A high score is not a correct prediction.</b> The misclassified cell had an even higher score (25.7) than the correct one (18.9). SHAP explains <em>why the model produced a prediction</em>, not a causal relationship in the real forest.</div>
+
+## 9. Final result on the held-out test set {#test}
+
+The test set was scored **once**, after the model choice was frozen. The final model is the tuned XGBoost with engineered features, refitted on all 464,809 training rows and evaluated on 116,203 untouched rows.
+
+<div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
+<div class="kpi" style="background:#1f4d32;"><div class="v" style="color:#fff;">0.950</div><div class="l">Macro F1</div></div>
+<div class="kpi" style="background:#2f6b45;"><div class="v" style="color:#fff;">0.973</div><div class="l">Accuracy</div></div>
+<div class="kpi" style="background:#6a994e;"><div class="v" style="color:#fff;">0.959</div><div class="l">Macro precision</div></div>
+<div class="kpi" style="background:#d98e32;"><div class="v" style="color:#fff;">0.942</div><div class="l">Macro recall</div></div>
+</div>
+
+Explore the per-class results — the rare classes are the hardest.
+
+```{ojs}
+viewof classMetric = Inputs.radio(
+  new Map([["F1", "f1"], ["Precision", "p"], ["Recall", "r"]]),
+  {value: "f1", label: "Metric"}
+)
+```
+
+```{ojs}
+{
+  const macro = {f1: 0.950, p: 0.959, r: 0.942}[classMetric];
+  return Plot.plot({
+    height: 340, marginLeft: 150, marginRight: 50,
+    x: {domain: [0.8, 1], label: `Test-set score (dashed line = macro average ${macro.toFixed(3)})`, grid: true},
+    y: {label: null, domain: classes.map(d => d.label)},
+    marks: [
+      Plot.barX(classes, {
+        y: "label", x1: 0.8, x2: classMetric,
+        fill: d => d[classMetric] < macro - 0.03 ? pal.amber : pal.pine,
+        title: d => `${d.name}\nprecision ${d.p.toFixed(3)} · recall ${d.r.toFixed(3)} · F1 ${d.f1.toFixed(3)}\n${d.support.toLocaleString()} test rows`
+      }),
+      Plot.text(classes, {y: "label", x: classMetric, text: d => d[classMetric].toFixed(3), dx: 6, textAnchor: "start"}),
+      Plot.ruleX([macro], {stroke: pal.bark, strokeDasharray: "5 4", strokeWidth: 2})
+    ]
+  });
+}
+```
+
+Class 4 (Cottonwood/Willow, only 549 test rows) has the lowest recall at **0.851**, and it is most often confused with Class 3. Orange bars mark classes noticeably below the macro average.
+
+### How to read the test score
+
+<div class="note warn"><b>Why is the test score (0.950) so much higher than the CV score (0.849)?</b> They are not directly comparable. All models were compared with CV on a 50,000-row subsample, while the final model was refitted on the full 464,809 rows; more data helps a lot, especially for rare classes. If we had over-tuned to the validation folds ("optimization bias"), the test score would be <em>lower</em> than CV, not higher — so we see no sign of it.</div>
+
+- **Why we trust the model choice.** The tuned model beat the alternatives by many CV standard deviations (accuracy 0.908 vs. 0.881 for the best forest and 0.858 for default XGBoost, with standard deviations of about 0.002–0.003).
+- **Why we trust the test estimate.** The test set is large (116,203 rows, standard error about 0.05 percentage points) and was not used for any modeling decision.
+
+## 10. What we achieved {#achieved}
+
+```{ojs}
+ladder = [
+  {step: "Dummy baseline",               v: 0.094, kind: "cv"},
+  {step: "Logistic regression",          v: 0.528, kind: "cv"},
+  {step: "Random forest",                v: 0.798, kind: "cv"},
+  {step: "+ engineered features",        v: 0.810, kind: "cv"},
+  {step: "XGBoost, tuned (CV)",          v: 0.849, kind: "cv"},
+  {step: "Final model on test set",      v: 0.950, kind: "test"}
+]
+Plot.plot({
+  height: 300, marginLeft: 200, marginRight: 60,
+  x: {domain: [0, 1], grid: true, label: "Macro F1"},
+  y: {label: null, domain: ladder.map(d => d.step)},
+  marks: [
+    Plot.barX(ladder, {y: "step", x: "v", fill: d => d.kind === "test" ? pal.amber : pal.pine,
+      title: d => `${d.step}: ${d.v.toFixed(3)} (${d.kind === "test" ? "held-out test, full training set" : "5-fold CV on 50k subsample"})`}),
+    Plot.text(ladder, {y: "step", x: "v", text: d => d.v.toFixed(3), dx: 6, textAnchor: "start"}),
+    Plot.ruleX([0])
+  ]
+})
+```
+
+<p class="muted">Green: 5-fold CV on the 50,000-row subsample. Orange: held-out test set after refitting on all training data — not directly comparable, see Section 9.</p>
+
+::::: {.cards}
+:::: card-lite
+#### Against the goal
+We set out to predict forest cover from cheap map data. The final model classifies about **97 of every 100 unseen cells correctly**, and keeps strong scores even on rare classes (every class has F1 ≥ 0.888).
+::::
+:::: card-lite
+#### What worked
+Non-linear models were the big jump (0.528 → 0.798). Engineered features added a little (0.798 → 0.810) and Optuna tuning gave the largest boost to XGBoost (0.803 → 0.849 in CV).
+::::
+:::: card-lite
+#### What did not
+L1 feature selection did not improve scores. Balanced sample weights lowered accuracy without helping Macro F1. Default XGBoost was no better than the random forest.
+::::
+:::: card-lite
+#### The lesson
+A model can overfit (train score 1.000) and still be the best on validation data. And evaluation choices matter: CV on a subsample and a final full-data refit make CV and test scores not directly comparable.
+::::
+:::::
+
+## 11. Limitations, ethics and next steps {#limits}
+
+### Limitations
+
+- **Subsampling.** Comparison and tuning used 50,000 of 464,809 training rows (~11%). Hyperparameters may not be optimal for the full set, and Class 4 has only ~240 subsample rows (~47 per fold), so its scores are noisy.
+- **Random split, spatial structure.** Neighbouring 30 m cells are similar, so train and test cells can sit side by side. The test score may be optimistic for a brand-new area.
+- **Scope and data age.** One region (four wilderness areas of the Roosevelt National Forest), decades-old data, minimal human disturbance. The model may not transfer to other forests, managed forests or a changing climate without re-validation.
+
+### Ethics and fairness
+
+Each row is a patch of forest, not a person, so there are **no sensitive attributes** (gender, age, race) and classic fairness checks do not apply. `Wilderness_Area` is a land designation, so we keep it. The real risk is **under-detecting rare cover types**: if the model were used for conservation or fire-management decisions, its errors are concentrated in the minority classes (Class 4 recall is 0.851). SHAP explains what the model used, not causal relationships.
+
+### Ideas for next time
+
+Spatial (grouped) cross-validation to measure performance on new areas · tuning on more data with a longer Optuna search · class weights as a tuned hyperparameter, or resampling the rare classes · ensembling the random forest and XGBoost · interactions between distances to roads, fire points and water · per-class SHAP summaries and a check of correlated features (e.g. the two hydrology distances).
+
+## 12. Reproduce it {#reproduce}
+
+Requires [uv](https://docs.astral.sh/uv/) and Python ≥ 3.14. Download `covtype.csv` from [Kaggle](https://www.kaggle.com/datasets/uciml/forest-cover-type-dataset) into `data/raw/`, then:
+
+```bash
+uv sync --locked
+uv run jupyter lab        # open notebooks/milestone2.ipynb → Restart Kernel and Run All
+```
+
+Runtime of `milestone2.ipynb`: ~2–3 min for EDA and baselines, ~26 min for Optuna, ~1–2 min for SHAP, final refit and test evaluation.
+
+<footer class="site-foot">Master in Data Science. All numbers on this page come from <code>notebooks/milestone1.ipynb</code> and <code>notebooks/milestone2.ipynb</code>; feature definitions follow the UCI Covertype documentation.</footer>
