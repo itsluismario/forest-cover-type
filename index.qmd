@@ -1,5 +1,5 @@
 ---
-pagetitle: "Predicting Forest Cover Type · Master in Data Science"
+pagetitle: "Predicting Forest Cover Type · Machine Learning Project · Master in Data Science"
 ---
 
 ::: hero
@@ -16,7 +16,7 @@ pagetitle: "Predicting Forest Cover Type · Master in Data Science"
 <div class="kpi"><div class="v">581,012</div><div class="l">Forest cells · 7 classes</div></div>
 </div>
 
-<p class="program">Master in Data Science</p>
+<p class="program">Machine Learning Project · Master in Data Science</p>
 
 <p class="team">Jingnan Huang, Yuvraj Singh Walia, Luis Mario Flores Campos (<a href="mailto:itsluismario@gmail.com" style="color:#fff;">itsluismario@gmail.com</a>), Cesar Figueroa Socarras</p>
 :::

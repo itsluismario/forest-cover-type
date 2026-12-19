@@ -1,4 +1,4 @@
-# Predicting Forest Cover Type (DSCI 573 – Group 29)
+# Predicting Forest Cover Type: A Machine Learning Project (UBC Master of Data Science)
 
 **Team:** Jingnan Huang (`jaylonh`), Yuvraj Singh Walia (`yuvrajw`), Luis Mario Flores Campos (`itslm`), Cesar Figueroa Socarras (`cfigue09`)
 
