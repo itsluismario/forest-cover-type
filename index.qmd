@@ -124,6 +124,11 @@ chipRadio = (options, {value, label, color} = {}) => {
     return b;
   }));
   wrap.value = current; draw();
+  wrap.set = val => {
+    if (!entries.some(e => e[1] === val)) return;
+    current = val; wrap.value = val; draw();
+    wrap.dispatchEvent(new Event("input", {bubbles: true}));
+  };
   return wrap;
 }
 ```
@@ -1120,6 +1125,38 @@ viewof mapClass = chipRadio(
   new Map([["All real classes", 0], ...classes.map(d => [d.label, d.id])]),
   {value: 0, label: "Real class", color: v => v === 0 ? "#2f6b45" : classColor[v - 1]}
 )
+```
+
+```{ojs}
+{
+  // Automatic mode: Predicted class + All cells, then walk through cover types 1 to 7 and start over
+  const v = viewof mapView, f = viewof mapFocus, c = viewof mapClass;
+  const btn = html`<button type="button" class="fchip on" style="--c:#2f6b45" aria-pressed="true"><span class="dot"></span><span>Automatic</span></button>`;
+  const note = html`<span class="muted" style="font-size:0.85rem"></span>`;
+  const wrap = html`<div class="fgroup"><span class="flabel">Tour</span><div class="fchips"></div>${note}</div>`;
+  wrap.querySelector(".fchips").append(btn);
+  let timer = null, idx = 0, internal = false;
+  const apply = fn => { internal = true; fn(); internal = false; };
+  const show = () => apply(() => c.set(idx + 1));
+  const stop = () => {
+    clearInterval(timer); timer = null;
+    btn.classList.remove("on"); btn.setAttribute("aria-pressed", "false");
+    note.textContent = "Paused. Press Automatic to run the tour again.";
+  };
+  const start = () => {
+    clearInterval(timer);
+    idx = 0;
+    apply(() => { v.set("Predicted class"); f.set("All cells"); c.set(1); });
+    btn.classList.add("on"); btn.setAttribute("aria-pressed", "true");
+    note.textContent = "Running: Predicted class, All cells, then each cover type from 1 to 7.";
+    timer = setInterval(() => { idx = (idx + 1) % 7; show(); }, 2400);
+  };
+  [v, f, c].forEach(el => el.addEventListener("input", () => { if (!internal && timer) stop(); }));
+  btn.onclick = () => timer ? stop() : start();
+  start();
+  invalidation.then(() => clearInterval(timer));
+  return wrap;
+}
 ```
 
 ```{ojs}
