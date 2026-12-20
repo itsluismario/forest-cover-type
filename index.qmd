@@ -843,7 +843,7 @@ Plot.plot({
 
 ### How each feature pushes the model: the SHAP beeswarm {#beeswarm}
 
-The bar chart above says *how much* a feature matters. The beeswarm also says *in which direction*. Each dot is one cell of the forest (1,000 cells sampled from the training set). Its **position** is the SHAP value: dots to the right push the model **toward** the chosen cover type, dots to the left push it **away**. Its **colour** is the feature's value for that cell: **red** is a high value, **blue** is a low value. Pick a cover type to see its own picture.
+The bar chart above says *how much* a feature matters. The beeswarm also says *in which direction*. Each dot is one cell of the forest (250 cells, a quarter of the 1,000 sampled from the training set, so the dots stay readable). Its **position** is the SHAP value: dots to the right push the model **toward** the chosen cover type, dots to the left push it **away**. Its **colour** is the feature's value for that cell: **red** is a high value, **blue** is a low value. Pick a cover type to see its own picture.
 
 ```{ojs}
 shapBee = FileAttachment("results/shap_beeswarm.json").json().catch(() => null)
@@ -859,15 +859,19 @@ viewof beeClass = chipRadio(new Map(classes.map(c => [c.label, c.id])), {value: 
   const d = shapBee.classes[String(beeClass)];
   const cname = classes[beeClass - 1].name;
   const pts = d.features.flatMap((f, j) => d.shap[j].map((s, i) => ({feature: f, shap: s, c: d.color[j][i]})));
+  // draw only every 4th cell (250 of 1,000) so the dots stay readable; the example below uses all of them
+  // fixed-height jitter inside each row (deterministic), so no dot can leave its own row
+  const shown = pts.filter((_, i) => i % 4 === 0).map((p, i) => ({...p, jit: (((i * 7919) % 1000) / 1000 - 0.5) * 0.8}));
   const chart = Plot.plot({
     width: 960, height: 80 + 38 * d.features.length, marginLeft: 260, marginRight: 30, marginBottom: 64, marginTop: 20,
     x: {label: `SHAP value: push toward ${cname} (right) or away from it (left)`, grid: true},
-    fy: {domain: d.features, label: null, tickSize: 0, padding: 0},
+    fy: {domain: d.features, label: null, tickSize: 0, padding: 0.15},
+    y: {axis: null, domain: [-0.5, 0.5]},
     color: {type: "linear", domain: [0, 1], range: ["#2b7bb9", "#e15759"]},
     marks: [
       Plot.ruleX([0], {stroke: "#8a998f"}),
-      Plot.dot(pts, Plot.dodgeY({x: "shap", fy: "feature", fill: "c", r: 2, fillOpacity: 0.85, anchor: "middle",
-        title: p => `${p.feature}\nSHAP ${p.shap}`}))
+      Plot.dot(shown, {x: "shap", fy: "feature", y: p => p.jit, fill: "c", r: 2.6, fillOpacity: 0.8,
+        title: p => `${p.feature}\nSHAP ${p.shap}`})
     ]
   });
   const legend = html`<div class="fgroup" style="margin:0.2rem 0 0.6rem;gap:0.4rem 0.7rem">
