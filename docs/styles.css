@@ -416,3 +416,30 @@ form[class*="-range"][style*="760"] input[type="range"] { min-width: 380px; }
 .play-btn { border: 0; border-radius: 999px; padding: 8px 20px; font-weight: 700; cursor: pointer; background: var(--forest, #1f4d32); color: #fff; font-size: .95rem; transition: background .15s; }
 .play-btn:hover { background: #2f6b45; }
 .play-btn.on { background: #b5523b; }
+
+/* per-region comparison cards under the 3D map */
+.mcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; margin: 14px 0 6px; }
+.mcard { background: #fffdf8; border: 1px solid #d6ded8; border-radius: 12px; padding: 12px 14px; font-size: 0.82rem; min-width: 0; overflow: hidden; }
+.mcard h3 { margin: 0 0 2px; font-size: 1.05rem; color: var(--forest); }
+.mcard small { color: var(--muted); }
+.mcard table { border-collapse: collapse; width: 100%; margin-top: 8px; table-layout: auto; font-variant-numeric: tabular-nums; }
+.mcard th, .mcard td { padding: 2px 0 2px 8px; text-align: right; font-weight: 400; white-space: nowrap; }
+.mcard th:first-child, .mcard td:first-child { text-align: left; padding-left: 0; white-space: normal; }
+.mcard th { color: var(--muted); }
+.mcard td.up { color: #b5530a; } .mcard td.down { color: #2b6ea8; }
+.mcard i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+.mrow { display: flex; align-items: center; gap: 8px; margin-top: 7px; color: var(--muted); font-size: 0.78rem; }
+.mrow em { width: 62px; font-style: normal; }
+.mstack { flex: 1; height: 12px; border-radius: 6px; overflow: hidden; display: flex; background: #e6ece7; }
+.mstack b { display: block; height: 100%; }
+.msec { margin-top: 10px; color: var(--muted); font-size: 0.78rem; }
+.mcard .pr { display: block; margin-top: 3px; }
+
+/* All Observable Plot charts: readable 14 px text (Plot's default is 10 px) */
+svg[class*="plot-"] text,
+svg[class*="plot-"] { font-size: 14px !important; }
+[class*="plot-"][class*="-swatches"],
+[class*="plot-"][class*="-swatches"] * { font-size: 14px !important; }
+
+/* a .cards row that should stack its cards full width */
+.cards.one-col { grid-template-columns: 1fr; }
