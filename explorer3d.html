@@ -31,7 +31,7 @@ input[type=range]{accent-color:var(--g);width:130px}
 body.night .layer canvas{filter:brightness(.62) drop-shadow(0 2px 3px rgba(0,0,0,.6))}
 .ov{position:absolute;transform-style:preserve-3d}
 .ov canvas{display:block}
-#tour{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:40;width:min(600px,calc(100vw - 24px));background:rgba(29,43,34,.96);color:#fff;border-radius:14px;padding:12px 16px 14px;font-size:12px;line-height:1.5;box-shadow:0 10px 30px rgba(0,0,0,.35);display:none;overflow:hidden}
+#tour{position:sticky;top:64px;z-index:15;background:rgba(29,43,34,.96);color:#fff;border-radius:14px;padding:12px 16px 14px;font-size:12px;line-height:1.5;box-shadow:0 10px 30px rgba(0,0,0,.35);display:none;overflow:hidden}
 #tour h4{margin:0 0 2px;font-size:14px}#tour .st{opacity:.65;font-size:11px}
 #tour table{border-collapse:collapse;margin-top:6px;width:100%}#tour td,#tour th{padding:1px 8px 1px 0;text-align:left;font-weight:400}#tour th{opacity:.65}#tour td.n{text-align:right;font-variant-numeric:tabular-nums}
 #tour i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
@@ -39,7 +39,7 @@ body.night .layer canvas{filter:brightness(.62) drop-shadow(0 2px 3px rgba(0,0,0
 #tip{position:fixed;z-index:50;pointer-events:none;background:#1d2b22;color:#fff;font-size:12px;line-height:1.5;padding:9px 11px;border-radius:8px;display:none;max-width:300px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
 #tip table{border-collapse:collapse;margin-top:4px}#tip td{padding:1px 8px 1px 0}
 #tip i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;align-items:start;padding:0 14px 0 10px}.layout .wrap{padding:0}.cards{display:grid;grid-template-columns:1fr;gap:12px;padding:6px 0 16px;max-height:660px;overflow-y:auto}@media(max-width:1050px){.layout{grid-template-columns:1fr}.cards{max-height:none}}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;align-items:start;padding:0 14px 0 10px}body.embed .layout{grid-template-columns:minmax(0,1fr)}body.embed #tour{position:static}.layout .wrap{padding:0}.side{display:flex;flex-direction:column;gap:12px;min-width:0}.cards{display:grid;grid-template-columns:1fr;gap:12px;padding:6px 0 16px;max-height:660px;overflow-y:auto}@media(max-width:820px){.layout{grid-template-columns:1fr}.cards{max-height:none}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:12px;min-width:0}
 .card h3{margin:0 0 2px;font-size:15px;color:var(--g)}
 .card small{color:var(--mut)}
@@ -78,9 +78,8 @@ body.night .layer canvas{filter:brightness(.62) drop-shadow(0 2px 3px rgba(0,0,0
 <div class="pane" id="p1"><div class="ptitle"><b>Real (dataset labels)</b><small>The ground truth, held-out test set</small><em class="fc"></em></div><div class="stage" id="s1"></div></div>
 <div class="pane" id="p2"><div class="ptitle"><b>Predicted by the model</b><small>XGBoost on the held-out test set. Hover an area, or press Auto play, to compare with the real labels.</small><em class="fc"></em></div><div class="stage" id="s2"></div></div>
 </div>
-<div class="cards" id="cards"></div></div>
+<div class="side"><div id="tour"></div><div class="cards" id="cards"></div></div></div>
 <div class="foot"><b>Honest limits.</b> The dataset has no coordinates, so each area is filled with its overall mix of cover types, not with where each type grows inside it. Terrain: AWS Terrain Tiles. Area outlines: USDA Forest Service. Layers show terrain at or above each level, 200 m apart. Inside an area, colour speckle is proportional to the share of each cover type in that 100 m elevation slice. "Show model mistakes" fades the predicted side and marks the 110 misclassified cells of the 4,040-cell test sample. Each dot sits at the right elevation and area but at a random spot inside it, because the dataset has no coordinates.</div>
-<div id="tour"></div>
 <div id="tip"></div>
 <script>
 const CLASSES=["Spruce/Fir","Lodgepole Pine","Ponderosa Pine","Cottonwood/Willow","Aspen","Douglas-fir","Krummholz"];
@@ -229,7 +228,10 @@ document.getElementById("cards").innerHTML=AREAS.slice().sort((a,b)=>a.id-b.id).
  <div class="row"><em>Real</em>${bar("real")}</div><div class="row"><em>Predicted</em>${bar("pred")}</div>
  ${pr?`<div class="sec">Most common mistakes (real → predicted, in the sample)</div>${pr}`:""}</div>`}).join("");
 document.querySelectorAll(".card").forEach(c=>{c.addEventListener("mouseenter",()=>{st.hover=+c.dataset.id;panes.forEach(drawOverlay);markCards()});c.addEventListener("mouseleave",()=>{st.hover=null;panes.forEach(drawOverlay);markCards()})});
-if(/[?&]embed/.test(location.search)){document.getElementById("cards").style.display="none";document.querySelector(".layout").style.gridTemplateColumns="minmax(0,1fr)"}
+if(/[?&]embed/.test(location.search)){document.getElementById("cards").style.display="none";document.body.classList.add("embed");
+ // tell the report how tall this page is, so the iframe shows everything down to the "Honest limits" note
+ let lastH=0;const sendH=()=>{const v=Math.ceil(document.body.getBoundingClientRect().height);if(Math.abs(v-lastH)<3)return;lastH=v;try{parent.postMessage({type:"explorer3d-height",h:v},"*")}catch(e){}};
+ addEventListener("load",sendH);addEventListener("resize",sendH);if(window.ResizeObserver)new ResizeObserver(sendH).observe(document.body);sendH()}
 panes.forEach(drawOverlay);apply();
 // intro: show the stacked layers first, then glide into plan view
 let anim=null,introT=null,autoT=null;
@@ -251,7 +253,7 @@ const TOUR=[...REGION_ORDER.map(id=>({kind:"area",id})),...CLASS_ORDER.map(i=>({
 function cardArea(id,n){
  const a=AP[id],miss=Math.round(a.n*(1-a.accuracy)),rows=CLASSES.map((c,i)=>[i,a.real[i+1]||0,a.pred[i+1]||0]).filter(r=>r[1]||r[2]).sort((p,q)=>q[1]-p[1]);
  return`<div class="st">Region ${n} of ${REGION_ORDER.length}</div><h4>${SUM[id].name}: the model missed ${fmt(miss)} of ${fmt(a.n)} cells (${((1-a.accuracy)*100).toFixed(1)}%)</h4>
- <table><tr><th></th><th class="n">real</th><th class="n">predicted</th><th class="n">difference</th></tr>${rows.map(([i,r,p])=>`<tr><td><i style="background:${COLORS[i]}"></i>${CLASSES[i]}</td><td class="n">${fmt(r)}</td><td class="n">${fmt(p)}</td><td class="n">${p-r>0?"+":""}${fmt(p-r)}</td></tr>`).join("")}</table>
+ <table><tr><th></th><th class="n">real</th><th class="n">predicted</th><th class="n">diff.</th></tr>${rows.map(([i,r,p])=>`<tr><td><i style="background:${COLORS[i]}"></i>${CLASSES[i]}</td><td class="n">${fmt(r)}</td><td class="n">${fmt(p)}</td><td class="n">${p-r>0?"+":""}${fmt(p-r)}</td></tr>`).join("")}</table>
  <div class="st" style="margin-top:6px">Red-ringed dots on the predicted map: cells from the ${fmt(SNT[id])}-cell sample that it got wrong here (${ERRN[id]||0}).</div>`}
 function cardClass(i,n){
  const row=CONF[i],tot=row.reduce((x,y)=>x+y,0),ok=row[i],off=row.map((v,j)=>[j,v]).filter(x=>x[0]!==i).sort((p,q)=>q[1]-p[1]).slice(0,3).filter(x=>x[1]>0),pred=CONF.reduce((s,r)=>s+r[i],0);

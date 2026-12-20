@@ -996,6 +996,14 @@ Each sheet of this map is the terrain above one elevation level, and the four wi
 
 <p class="muted">If the map does not load, open <a href="explorer3d.html" target="_blank">the map on its own page</a>.</p>
 
+<script>
+window.addEventListener("message", function (e) {
+  if (!e.data || e.data.type !== "explorer3d-height") return;
+  var f = document.querySelector('iframe[src^="explorer3d.html"]');
+  if (f && Math.abs(f.clientHeight - e.data.h) > 2) f.style.height = e.data.h + "px";
+});
+</script>
+
 ```{ojs}
 //| output: false
 areaSummary = FileAttachment("results/area_summary.json").json()
