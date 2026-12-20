@@ -20,7 +20,7 @@ format:
     toc: true
     toc-location: left
     toc-title: "On this page"
-    toc-depth: 2
+    toc-depth: 3
     page-layout: full
     smooth-scroll: true
     embed-resources: false

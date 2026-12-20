@@ -127,21 +127,50 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <nav id="TOC" role="doc-toc" class="toc-active">
     <h2 id="toc-title">On this page</h2>
    
-  <ul class="collapse">
+  <ul>
   <li><a href="#glance" id="toc-glance" class="nav-link active" data-scroll-target="#glance">At a glance</a></li>
   <li><a href="#dataset" id="toc-dataset" class="nav-link" data-scroll-target="#dataset">About the dataset</a></li>
-  <li><a href="#problem" id="toc-problem" class="nav-link" data-scroll-target="#problem">1. The problem and why it matters</a></li>
+  <li><a href="#problem" id="toc-problem" class="nav-link" data-scroll-target="#problem">1. The problem and why it matters</a>
+  <ul class="collapse">
+  <li><a href="#the-7-cover-types" id="toc-the-7-cover-types" class="nav-link" data-scroll-target="#the-7-cover-types">The 7 cover types</a></li>
+  </ul></li>
   <li><a href="#height" id="toc-height" class="nav-link" data-scroll-target="#height">Height: which cover type lives at which elevation</a></li>
   <li><a href="#dictionary" id="toc-dictionary" class="nav-link" data-scroll-target="#dictionary">2. What does each feature mean?</a></li>
   <li><a href="#concepts" id="toc-concepts" class="nav-link" data-scroll-target="#concepts">3. Key ideas, explained</a></li>
   <li><a href="#steps" id="toc-steps" class="nav-link" data-scroll-target="#steps">4. What we did and why, step by step</a></li>
-  <li><a href="#models" id="toc-models" class="nav-link" data-scroll-target="#models">5. The models and what they taught us</a></li>
-  <li><a href="#engineering" id="toc-engineering" class="nav-link" data-scroll-target="#engineering">6. Feature engineering: giving the model better clues</a></li>
+  <li><a href="#models" id="toc-models" class="nav-link" data-scroll-target="#models">5. The models and what they taught us</a>
+  <ul class="collapse">
+  <li><a href="#the-dummy-baseline-why-accuracy-lies" id="toc-the-dummy-baseline-why-accuracy-lies" class="nav-link" data-scroll-target="#the-dummy-baseline-why-accuracy-lies">The dummy baseline: why accuracy lies</a></li>
+  <li><a href="#linear-model-elevation-has-opposite-effects-on-different-species" id="toc-linear-model-elevation-has-opposite-effects-on-different-species" class="nav-link" data-scroll-target="#linear-model-elevation-has-opposite-effects-on-different-species">Linear model: elevation has opposite effects on different species</a></li>
+  <li><a href="#random-forest-the-complexity-dial" id="toc-random-forest-the-complexity-dial" class="nav-link" data-scroll-target="#random-forest-the-complexity-dial">Random forest: the complexity dial</a></li>
+  <li><a href="#overfitting-vs.-underfitting-across-all-models" id="toc-overfitting-vs.-underfitting-across-all-models" class="nav-link" data-scroll-target="#overfitting-vs.-underfitting-across-all-models">Overfitting vs.&nbsp;underfitting across all models</a></li>
+  <li><a href="#where-the-random-forest-got-confused" id="toc-where-the-random-forest-got-confused" class="nav-link" data-scroll-target="#where-the-random-forest-got-confused">Where the random forest got confused</a></li>
+  </ul></li>
+  <li><a href="#engineering" id="toc-engineering" class="nav-link" data-scroll-target="#engineering">6. Feature engineering: giving the model better clues</a>
+  <ul class="collapse">
+  <li><a href="#feature-selection-tried-and-dropped" id="toc-feature-selection-tried-and-dropped" class="nav-link" data-scroll-target="#feature-selection-tried-and-dropped">Feature selection: tried, and dropped</a></li>
+  </ul></li>
   <li><a href="#tuning" id="toc-tuning" class="nav-link" data-scroll-target="#tuning">7. Gradient boosting and Optuna tuning</a></li>
-  <li><a href="#interpretation" id="toc-interpretation" class="nav-link" data-scroll-target="#interpretation">8. What does the model look at?</a></li>
-  <li><a href="#test" id="toc-test" class="nav-link" data-scroll-target="#test">9. Final result on the held-out test set</a></li>
+  <li><a href="#interpretation" id="toc-interpretation" class="nav-link" data-scroll-target="#interpretation">8. What does the model look at?</a>
+  <ul class="collapse">
+  <li><a href="#two-ways-of-ranking-features-that-disagree" id="toc-two-ways-of-ranking-features-that-disagree" class="nav-link" data-scroll-target="#two-ways-of-ranking-features-that-disagree">Two ways of ranking features that disagree</a></li>
+  <li><a href="#what-shap-told-us-about-the-terrain" id="toc-what-shap-told-us-about-the-terrain" class="nav-link" data-scroll-target="#what-shap-told-us-about-the-terrain">What SHAP told us about the terrain</a></li>
+  <li><a href="#explaining-single-predictions" id="toc-explaining-single-predictions" class="nav-link" data-scroll-target="#explaining-single-predictions">Explaining single predictions</a></li>
+  </ul></li>
+  <li><a href="#test" id="toc-test" class="nav-link" data-scroll-target="#test">9. Final result on the held-out test set</a>
+  <ul class="collapse">
+  <li><a href="#confusion-matrix-on-the-full-test-set" id="toc-confusion-matrix-on-the-full-test-set" class="nav-link" data-scroll-target="#confusion-matrix-on-the-full-test-set">Confusion matrix on the full test set</a></li>
+  <li><a href="#how-to-read-the-test-score" id="toc-how-to-read-the-test-score" class="nav-link" data-scroll-target="#how-to-read-the-test-score">How to read the test score</a></li>
+  <li><a href="#expected" id="toc-expected" class="nav-link" data-scroll-target="#expected">What the model predicted vs.&nbsp;what ecology says should grow there</a></li>
+  <li><a href="#explorer" id="toc-explorer" class="nav-link" data-scroll-target="#explorer">The forest in 3D: real vs.&nbsp;predicted, region by region</a></li>
+  </ul></li>
   <li><a href="#achieved" id="toc-achieved" class="nav-link" data-scroll-target="#achieved">10. What we achieved</a></li>
-  <li><a href="#limits" id="toc-limits" class="nav-link" data-scroll-target="#limits">11. Limitations, ethics and next steps</a></li>
+  <li><a href="#limits" id="toc-limits" class="nav-link" data-scroll-target="#limits">11. Limitations, ethics and next steps</a>
+  <ul class="collapse">
+  <li><a href="#limitations" id="toc-limitations" class="nav-link" data-scroll-target="#limitations">Limitations</a></li>
+  <li><a href="#ethics-and-fairness" id="toc-ethics-and-fairness" class="nav-link" data-scroll-target="#ethics-and-fairness">Ethics and fairness</a></li>
+  <li><a href="#ideas-for-next-time" id="toc-ideas-for-next-time" class="nav-link" data-scroll-target="#ideas-for-next-time">Ideas for next time</a></li>
+  </ul></li>
   <li><a href="#reproduce" id="toc-reproduce" class="nav-link" data-scroll-target="#reproduce">12. Reproduce it</a></li>
   </ul>
 </nav>
