@@ -443,3 +443,34 @@ svg[class*="plot-"] { font-size: 14px !important; }
 
 /* a .cards row that should stack its cards full width */
 .cards.one-col { grid-template-columns: 1fr; }
+
+
+/* ---------- Feature dictionary: friendly group chips + search ---------- */
+.fchips { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.8rem 0 0.6rem; }
+.fchip {
+  --c: #2f6b45;
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.42rem 0.85rem; border-radius: 999px; cursor: pointer;
+  border: 1.5px solid var(--c); background: #fff; color: var(--c);
+  font: 600 0.9rem "Inter", sans-serif; transition: all 0.15s ease;
+}
+.fchip .dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--c); flex: none; }
+.fchip.on .dot { background: #fff; }
+.fchip .n { font-size: 0.74rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px; background: color-mix(in srgb, var(--c) 14%, #fff); }
+.fchip:hover { background: color-mix(in srgb, var(--c) 10%, #fff); transform: translateY(-1px); }
+.fchip.on { background: var(--c); color: #fff; box-shadow: 0 3px 10px color-mix(in srgb, var(--c) 40%, transparent); }
+.fchip.on .n { background: rgba(255, 255, 255, 0.25); color: #fff; }
+.fchip:focus-visible { outline: 3px solid color-mix(in srgb, var(--c) 40%, transparent); outline-offset: 2px; }
+.fsearch { position: relative; max-width: 460px; margin: 0.4rem 0 0.8rem; }
+.fsearch .ic { position: absolute; left: 0.9rem; top: 50%; transform: translateY(-50%); color: var(--pine); opacity: 0.8; pointer-events: none; }
+.fsearch input {
+  width: 100%; box-sizing: border-box; padding: 0.6rem 0.9rem 0.6rem 2.4rem;
+  border: 1.5px solid var(--sage); border-radius: 999px; background: #fff; color: var(--ink);
+  font: 0.95rem "Inter", sans-serif; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.fsearch input:focus { outline: none; border-color: var(--pine); box-shadow: 0 0 0 3px rgba(106, 153, 78, 0.25); }
+.fcount { margin: 0.2rem 0 0.8rem; color: var(--muted); font-size: 0.9rem; }
+
+.fgroup { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 0.9rem; margin: 0.8rem 0; }
+.fgroup .fchips { margin: 0; }
+.fgroup .flabel { font-size: 0.74rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--forest); }

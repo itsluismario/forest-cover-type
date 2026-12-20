@@ -112,7 +112,24 @@ The four wilderness areas (Rawah, Neota, Comanche Peak, Cache la Poudre) have **
 **The catch: class imbalance.** Two classes make up about 85% of the data, while Class 4 is under 0.5%. A model can look accurate while ignoring every rare species.
 
 ```{ojs}
-viewof distView = Inputs.radio(["Rows", "% of training set", "Rows (log scale)"], {value: "Rows", label: "View"})
+chipRadio = (options, {value, label, color} = {}) => {
+  const entries = options instanceof Map ? [...options] : options.map(o => [o, o]);
+  const wrap = html`<div class="fgroup">${label ? html`<span class="flabel">${label}</span>` : ""}<div class="fchips" role="radiogroup"></div></div>`;
+  const box = wrap.querySelector(".fchips");
+  let current = value !== undefined ? value : entries[0][1];
+  const draw = () => box.replaceChildren(...entries.map(([text, val]) => {
+    const c = color ? color(val, text) : "#2f6b45";
+    const b = html`<button type="button" role="radio" aria-checked="${val === current}" class="fchip ${val === current ? "on" : ""}" style="--c:${c}"><span class="dot"></span><span>${text}</span></button>`;
+    b.onclick = () => { current = val; wrap.value = val; draw(); wrap.dispatchEvent(new Event("input", {bubbles: true})); };
+    return b;
+  }));
+  wrap.value = current; draw();
+  return wrap;
+}
+```
+
+```{ojs}
+viewof distView = chipRadio(["Rows", "% of training set", "Rows (log scale)"], {value: "Rows", label: "View"})
 ```
 
 ```{ojs}
@@ -185,7 +202,7 @@ elevBands = FileAttachment("results/elevation_bands.json").json()
 ```
 
 ```{ojs}
-viewof elevMode = Inputs.radio(["Share of cells in each slice", "Number of cells"], {value: "Share of cells in each slice", label: "Column shows"})
+viewof elevMode = chipRadio(["Share of cells in each slice", "Number of cells"], {value: "Share of cells in each slice", label: "Column shows"})
 ```
 
 ```{ojs}
@@ -273,11 +290,45 @@ groupColors = ({"Terrain": "#2f6b45", "Water": "#3a7ca5", "Sunlight": "#d98e32",
 ```
 
 ```{ojs}
-viewof featGroup = Inputs.radio(["All", "Terrain", "Water", "Sunlight", "Roads & fire", "Location (categorical)", "Engineered", "Target"], {value: "All", label: "Group"})
+featGroups = [
+  {name: "All", color: "#2f6b45", hint: "Every feature the model can see"},
+  {name: "Terrain", color: groupColors["Terrain"], hint: "Shape of the land: elevation, aspect, slope"},
+  {name: "Water", color: groupColors["Water"], hint: "How far the cell is from streams and lakes"},
+  {name: "Sunlight", color: groupColors["Sunlight"], hint: "How much light the cell gets at different hours"},
+  {name: "Roads & fire", color: groupColors["Roads & fire"], hint: "Distance to roads and to past fire ignition points"},
+  {name: "Location (categorical)", label: "Location", color: groupColors["Location (categorical)"], hint: "Wilderness area and soil type (yes/no columns)"},
+  {name: "Engineered", color: groupColors["Engineered"], hint: "New features we built from the original ones"},
+  {name: "Target", color: groupColors["Target"], hint: "The label we predict"}
+]
 ```
 
 ```{ojs}
-viewof featQuery = Inputs.text({placeholder: "Search a feature or a word (e.g. water, north, soil)…", label: "Search", width: 420})
+viewof featGroup = {
+  const el = html`<div class="fchips" role="group" aria-label="Feature group"></div>`;
+  let value = "All";
+  const draw = () => {
+    el.replaceChildren(...featGroups.map(g => {
+      const n = g.name === "All" ? featureData.length : featureData.filter(d => d.group === g.name).length;
+      const b = html`<button type="button" class="fchip ${g.name === value ? "on" : ""}" style="--c:${g.color}" title="${g.hint}">
+        <span class="dot"></span><span>${g.label || g.name}</span><span class="n">${n}</span></button>`;
+      b.onclick = () => { value = g.name; el.value = value; draw(); el.dispatchEvent(new Event("input", {bubbles: true})); };
+      return b;
+    }));
+  };
+  el.value = value; draw();
+  return el;
+}
+```
+
+```{ojs}
+viewof featQuery = {
+  const el = html`<div class="fsearch"><svg class="ic" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 13l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input type="search" placeholder="Search a feature or a word (e.g. water, north, soil)…" aria-label="Search features"></div>`;
+  const inp = el.querySelector("input");
+  el.value = "";
+  inp.addEventListener("input", e => { e.stopPropagation(); el.value = inp.value; el.dispatchEvent(new Event("input", {bubbles: true})); });
+  return el;
+}
 ```
 
 ```{ojs}
@@ -287,8 +338,10 @@ viewof featQuery = Inputs.text({placeholder: "Search a feature or a word (e.g. w
     (featGroup === "All" || d.group === featGroup) &&
     (!q || (d.name + " " + d.meaning + " " + d.why + " " + d.group).toLowerCase().includes(q)));
   if (!rows.length) return html`<p class="muted">No feature matches that search.</p>`;
-  return html`<div class="dict">${rows.map(d => html`
-    <div class="dict-row">
+  const gi = featGroups.find(g => g.name === featGroup);
+  return html`<p class="fcount"><b>${rows.length}</b> of ${featureData.length} features${featGroup !== "All" ? html` · <span style="color:${gi.color}"><b>${gi.label || gi.name}</b>: ${gi.hint}</span>` : ""}</p>
+  <div class="dict">${rows.map(d => html`
+    <div class="dict-row" style="border-left:4px solid ${groupColors[d.group]}">
       <div class="dict-name">
         <code>${d.name}</code>
         <span class="tag" style="background:${groupColors[d.group]}">${d.group}</span>
@@ -455,7 +508,7 @@ models = [
 ```
 
 ```{ojs}
-viewof metric = Inputs.radio(
+viewof metric = chipRadio(
   new Map([["Macro F1 (validation)", "f1"], ["Accuracy (validation)", "acc"], ["Fit time (seconds)", "fit"]]),
   {value: "f1", label: "Metric"}
 )
@@ -788,7 +841,7 @@ Plot.plot({
 Both examples below are cells whose **true class is 4 (Cottonwood/Willow)**. Switch between them to see which features pushed the model.
 
 ```{ojs}
-viewof shapCase = Inputs.radio(["Correct (predicted 4)", "Wrong (predicted 3)"], {value: "Correct (predicted 4)", label: "Example"})
+viewof shapCase = chipRadio(["Correct (predicted 4)", "Wrong (predicted 3)"], {value: "Correct (predicted 4)", label: "Example"})
 ```
 
 ```{ojs}
@@ -840,7 +893,7 @@ The test set was scored **once**, after the model choice was frozen. The final m
 Explore the per-class results — the rare classes are the hardest.
 
 ```{ojs}
-viewof classMetric = Inputs.radio(
+viewof classMetric = chipRadio(
   new Map([["F1", "f1"], ["Precision", "p"], ["Recall", "r"]]),
   {value: "f1", label: "Metric"}
 )
@@ -873,7 +926,7 @@ Class 4 (Cottonwood/Willow, only 549 test rows) has the lowest recall at **0.851
 Each row is the **real** class, each column the **predicted** class, over all 116,203 test cells. A perfect model would be green only on the diagonal.
 
 ```{ojs}
-viewof cmMode = Inputs.radio(["% of each real class", "Number of cells"], {value: "% of each real class", label: "Show"})
+viewof cmMode = chipRadio(["% of each real class", "Number of cells"], {value: "% of each real class", label: "Show"})
 ```
 
 ```{ojs}
@@ -940,7 +993,7 @@ expectedZones = [
 ```
 
 ```{ojs}
-viewof expArea = Inputs.radio(["All four areas", ...[1, 2, 3, 4].map(a => areaNames[a])], {value: "All four areas", label: "Show area"})
+viewof expArea = chipRadio(["All four areas", ...[1, 2, 3, 4].map(a => areaNames[a])], {value: "All four areas", label: "Show area"})
 ```
 
 ```{ojs}
@@ -1055,17 +1108,17 @@ mapTip = d => `${areaNames[d.area]} · ${d.elev} m\nReal: ${classes[d.true - 1].
 ```
 
 ```{ojs}
-viewof mapView = Inputs.radio(["Real class", "Predicted class"], {value: "Real class", label: "Color cells by"})
+viewof mapView = chipRadio(["Real class", "Predicted class"], {value: "Real class", label: "Color cells by"})
 ```
 
 ```{ojs}
-viewof mapFocus = Inputs.radio(["All cells", "Mistakes only"], {value: "All cells", label: "Show"})
+viewof mapFocus = chipRadio(["All cells", "Mistakes only"], {value: "All cells", label: "Show"})
 ```
 
 ```{ojs}
-viewof mapClass = Inputs.select(
+viewof mapClass = chipRadio(
   new Map([["All real classes", 0], ...classes.map(d => [d.label, d.id])]),
-  {value: 0, label: "Real class"}
+  {value: 0, label: "Real class", color: v => v === 0 ? "#2f6b45" : classColor[v - 1]}
 )
 ```
 
