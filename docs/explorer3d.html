@@ -189,7 +189,7 @@ function showTip(e,id){
  tip.innerHTML=h+"</table>";tip.style.display="block";tip.style.left=Math.min(e.clientX+16,innerWidth-320)+"px";tip.style.top=Math.min(e.clientY+16,innerHeight-220)+"px"}
 function apply(){
  panes.forEach(p=>{
-  const k=Math.min(1,p.el.clientWidth/(PW*1.18+100))*st.zoom,tr=st.tilt*Math.PI/180;p.stage.style.left=p.key==="pred"?"calc(50% - "+(48*k)+"px)":"50%";
+  const cw=p.el.clientWidth||p.el.parentElement.clientWidth||document.documentElement.clientWidth||640,k=Math.min(1,cw/(PW*1.18+100))*st.zoom,tr=st.tilt*Math.PI/180;p.stage.style.left=p.key==="pred"?"calc(50% - "+(48*k)+"px)":"50%";
   p.layers.forEach((d,i)=>d.style.transform=`translateZ(${i*st.gap}px)`);
   p.ov.style.transform=`translateZ(${(NL-1)*st.gap+3}px)`;
   p.stage.style.transform=`translateY(${(NL-1)*st.gap*.5*Math.sin(tr)}px) scale(${k*st.tz}) rotateX(${st.tilt}deg) rotateZ(${st.spin}deg) translate(${-st.px}px,${-st.py}px)`});document.body.classList.toggle("zoomed",st.tz>1.05)}
@@ -233,6 +233,10 @@ if(/[?&]embed/.test(location.search)){document.getElementById("cards").style.dis
  let lastH=0;const sendH=()=>{const v=Math.ceil(document.body.getBoundingClientRect().height);if(Math.abs(v-lastH)<3)return;lastH=v;try{parent.postMessage({type:"explorer3d-height",h:v},"*")}catch(e){}};
  addEventListener("load",sendH);addEventListener("resize",sendH);if(window.ResizeObserver)new ResizeObserver(sendH).observe(document.body);sendH()}
 panes.forEach(drawOverlay);apply();
+// re-measure whenever the pane gets its real size (iframes can start at 0 px wide)
+if(window.ResizeObserver)panes.forEach(p=>new ResizeObserver(apply).observe(p.el));
+addEventListener("load",apply);if(window.IntersectionObserver)panes.forEach(p=>new IntersectionObserver(apply).observe(p.el));
+[200,800,2000].forEach(t=>setTimeout(apply,t));
 // intro: show the stacked layers first, then glide into plan view
 let anim=null,introT=null,autoT=null;
 function stopAnim(){cancelAnimationFrame(anim);clearTimeout(introT);clearTimeout(autoT)}
