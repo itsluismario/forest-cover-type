@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Explorer 3D · Model vs. ecology by elevation</title>
+<style>
+:root{--ink:#1d2b22;--mut:#5b6b61;--line:#d6ded8;--bg:#f6f8f5;--g:#2f6b4a}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);background:var(--bg)}
+header{padding:18px 24px 6px}
+h1{margin:0;font-size:22px;color:var(--g)}
+header p{margin:4px 0 0;color:var(--mut);font-size:14px;max-width:900px}
+.bar{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;padding:10px 24px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:20}
+.bar label{font-size:12.5px;color:var(--mut);display:flex;align-items:center;gap:8px}
+.bar select,.bar button{font:inherit;font-size:13px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);cursor:pointer}
+.bar button.on{background:var(--g);color:#fff;border-color:var(--g)}
+input[type=range]{accent-color:var(--g);width:150px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 24px;font-size:12.5px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.wrap{display:grid;grid-template-columns:1fr 1fr;gap:0;padding:0 12px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+.pane{position:relative;height:640px;overflow:hidden;perspective:1700px;perspective-origin:50% 40%;cursor:grab;user-select:none;touch-action:none}
+.pane:active{cursor:grabbing}
+.ptitle{position:absolute;top:10px;left:0;right:0;text-align:center;z-index:5;pointer-events:none}
+.ptitle b{font-size:15px}.ptitle small{display:block;color:var(--mut);font-size:12px}
+.stage{position:absolute;left:50%;top:56%;width:0;height:0;transform-style:preserve-3d}
+.slab{position:absolute;transform-style:preserve-3d;transition:transform .35s ease}
+.face{position:absolute;backface-visibility:hidden}
+.top{display:flex;overflow:hidden;outline:1px solid rgba(0,0,0,.18)}
+.top b{display:block;height:100%;min-width:0}
+.side{background:#666}
+.slab.hl .top{outline:3px solid #d62728}
+.slab.dim{opacity:.35}
+.axis{position:absolute;font-size:10px;color:var(--mut);white-space:nowrap;pointer-events:none;transform-style:preserve-3d}
+#tip{position:fixed;z-index:50;pointer-events:none;background:#1d2b22;color:#fff;font-size:12px;line-height:1.45;padding:8px 10px;border-radius:8px;display:none;max-width:260px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#tip i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+.foot{padding:12px 24px 30px;font-size:12.5px;color:var(--mut);max-width:1000px}
+.foot a{color:var(--g)}
+#score{font-size:13px;font-weight:600;color:var(--g)}
+</style></head><body>
+<header>
+<h1>Explorer 3D · what the model predicts vs. what ecology expects</h1>
+<p>Each slab is a 100 m elevation slice of Roosevelt National Forest (Colorado). The top face is split by cover type, so wider colour = larger share. Left tower: the model's predictions. Right tower: the expected distribution from forest-ecology references. Drag to rotate, scroll to zoom.</p>
+</header>
+<div class="bar">
+<label>Area <select id="area"></select></label>
+<label>Explode <input type="range" id="gap" min="0" max="60" value="14"></label>
+<label>Tilt <input type="range" id="tilt" min="10" max="85" value="52"></label>
+<label>Spin <input type="range" id="spin" min="-180" max="180" value="-32"></label>
+<button id="play">▶ Auto-rotate</button>
+<button id="diff">Highlight disagreements</button>
+<button id="reset">Reset view</button>
+<span id="score"></span>
+</div>
+<div class="legend" id="legend"></div>
+<div class="wrap">
+<div class="pane" id="p1"><div class="ptitle"><b>Model prediction</b><small id="srcL"></small></div><div class="stage" id="s1"></div></div>
+<div class="pane" id="p2"><div class="ptitle"><b>Expected by forest ecology</b><small>Idealised shares from published elevation ranges</small></div><div class="stage" id="s2"></div></div>
+</div>
+<div class="foot"><b>Honest limits.</b> The dataset has no coordinates, so the towers show elevation only, not where a species grows inside the area. Ranges for Cottonwood/Willow, Spruce/Fir (upper limit) and Krummholz are approximate. Real ranges shift with slope direction, moisture and fire history.<br>
+<b>References:</b> Peet (1981), <i>Vegetatio</i>; CSU Natural Resource Ecology Laboratory type descriptions (ponderosa pine 1524–2744 m; lodgepole pine 1830–3354 m); Colorado Parks and Wildlife (aspen about 7,500–10,500 ft); WWF Colorado Rockies forests.</div>
+<div id="tip"></div>
+<script>
+const CLASSES=["Spruce/Fir","Lodgepole Pine","Ponderosa Pine","Cottonwood/Willow","Aspen","Douglas-fir","Krummholz"];
+const COLORS=["#2b7bb9","#f28e2b","#59a14f","#e15759","#edc948","#b07aa1","#6b4f3a"];
+const AREAS={1:"Rawah",2:"Neota",3:"Comanche Peak",4:"Cache la Poudre"};
+const PRED=[{"area":1,"lo":2400,"cls":2,"n":29},{"area":1,"lo":2400,"cls":5,"n":15},{"area":1,"lo":2500,"cls":1,"n":36},{"area":1,"lo":2500,"cls":2,"n":1300},{"area":1,"lo":2500,"cls":5,"n":25},{"area":1,"lo":2600,"cls":1,"n":73},{"area":1,"lo":2600,"cls":2,"n":2550},{"area":1,"lo":2600,"cls":5,"n":81},{"area":1,"lo":2700,"cls":1,"n":500},{"area":1,"lo":2700,"cls":2,"n":4080},{"area":1,"lo":2700,"cls":5,"n":373},{"area":1,"lo":2800,"cls":1,"n":859},{"area":1,"lo":2800,"cls":2,"n":4728},{"area":1,"lo":2800,"cls":5,"n":152},{"area":1,"lo":2900,"cls":1,"n":2567},{"area":1,"lo":2900,"cls":2,"n":8214},{"area":1,"lo":2900,"cls":5,"n":71},{"area":1,"lo":3000,"cls":1,"n":4535},{"area":1,"lo":3000,"cls":2,"n":4741},{"area":1,"lo":3100,"cls":1,"n":5451},{"area":1,"lo":3100,"cls":2,"n":2438},{"area":1,"lo":3100,"cls":7,"n":78},{"area":1,"lo":3200,"cls":1,"n":5034},{"area":1,"lo":3200,"cls":2,"n":1255},{"area":1,"lo":3200,"cls":7,"n":394},{"area":1,"lo":3300,"cls":1,"n":1353},{"area":1,"lo":3300,"cls":2,"n":41},{"area":1,"lo":3300,"cls":7,"n":400},{"area":1,"lo":3400,"cls":1,"n":355},{"area":1,"lo":3400,"cls":7,"n":110},{"area":1,"lo":3500,"cls":1,"n":180},{"area":1,"lo":3500,"cls":7,"n":14},{"area":1,"lo":3600,"cls":1,"n":60},{"area":1,"lo":3600,"cls":7,"n":1},{"area":2,"lo":2900,"cls":1,"n":56},{"area":2,"lo":2900,"cls":2,"n":18},{"area":2,"lo":3000,"cls":1,"n":219},{"area":2,"lo":3000,"cls":2,"n":243},{"area":2,"lo":3100,"cls":1,"n":1156},{"area":2,"lo":3100,"cls":2,"n":477},{"area":2,"lo":3200,"cls":1,"n":1259},{"area":2,"lo":3200,"cls":2,"n":720},{"area":2,"lo":3200,"cls":7,"n":7},{"area":2,"lo":3300,"cls":1,"n":786},{"area":2,"lo":3300,"cls":2,"n":320},{"area":2,"lo":3300,"cls":7,"n":126},{"area":2,"lo":3400,"cls":1,"n":216},{"area":2,"lo":3400,"cls":2,"n":12},{"area":2,"lo":3400,"cls":7,"n":218},{"area":2,"lo":3500,"cls":7,"n":96},{"area":2,"lo":3600,"cls":7,"n":17},{"area":3,"lo":2200,"cls":3,"n":6},{"area":3,"lo":2300,"cls":2,"n":23},{"area":3,"lo":2300,"cls":3,"n":118},{"area":3,"lo":2300,"cls":6,"n":122},{"area":3,"lo":2400,"cls":1,"n":1},{"area":3,"lo":2400,"cls":2,"n":154},{"area":3,"lo":2400,"cls":3,"n":534},{"area":3,"lo":2400,"cls":6,"n":321},{"area":3,"lo":2500,"cls":1,"n":56},{"area":3,"lo":2500,"cls":2,"n":952},{"area":3,"lo":2500,"cls":3,"n":1033},{"area":3,"lo":2500,"cls":5,"n":71},{"area":3,"lo":2500,"cls":6,"n":489},{"area":3,"lo":2600,"cls":1,"n":229},{"area":3,"lo":2600,"cls":2,"n":1857},{"area":3,"lo":2600,"cls":3,"n":808},{"area":3,"lo":2600,"cls":5,"n":67},{"area":3,"lo":2600,"cls":6,"n":345},{"area":3,"lo":2700,"cls":1,"n":447},{"area":3,"lo":2700,"cls":2,"n":3065},{"area":3,"lo":2700,"cls":3,"n":280},{"area":3,"lo":2700,"cls":5,"n":306},{"area":3,"lo":2700,"cls":6,"n":179},{"area":3,"lo":2800,"cls":1,"n":1057},{"area":3,"lo":2800,"cls":2,"n":4482},{"area":3,"lo":2800,"cls":3,"n":58},{"area":3,"lo":2800,"cls":5,"n":518},{"area":3,"lo":2800,"cls":6,"n":35},{"area":3,"lo":2800,"cls":7,"n":6},{"area":3,"lo":2900,"cls":1,"n":1975},{"area":3,"lo":2900,"cls":2,"n":5851},{"area":3,"lo":2900,"cls":5,"n":114},{"area":3,"lo":2900,"cls":7,"n":14},{"area":3,"lo":3000,"cls":1,"n":3422},{"area":3,"lo":3000,"cls":2,"n":4600},{"area":3,"lo":3000,"cls":5,"n":1},{"area":3,"lo":3100,"cls":1,"n":4460},{"area":3,"lo":3100,"cls":2,"n":2761},{"area":3,"lo":3100,"cls":7,"n":38},{"area":3,"lo":3200,"cls":1,"n":3797},{"area":3,"lo":3200,"cls":2,"n":1356},{"area":3,"lo":3200,"cls":7,"n":454},{"area":3,"lo":3300,"cls":1,"n":1701},{"area":3,"lo":3300,"cls":2,"n":204},{"area":3,"lo":3300,"cls":7,"n":1333},{"area":3,"lo":3400,"cls":1,"n":245},{"area":3,"lo":3400,"cls":2,"n":3},{"area":3,"lo":3400,"cls":7,"n":646},{"area":3,"lo":3500,"cls":7,"n":9},{"area":3,"lo":3600,"cls":7,"n":15},{"area":3,"lo":3700,"cls":7,"n":62},{"area":3,"lo":3800,"cls":7,"n":28},{"area":4,"lo":1800,"cls":3,"n":2},{"area":4,"lo":1800,"cls":6,"n":13},{"area":4,"lo":1900,"cls":3,"n":136},{"area":4,"lo":1900,"cls":4,"n":1},{"area":4,"lo":1900,"cls":6,"n":85},{"area":4,"lo":2000,"cls":3,"n":475},{"area":4,"lo":2000,"cls":4,"n":58},{"area":4,"lo":2000,"cls":6,"n":111},{"area":4,"lo":2100,"cls":2,"n":11},{"area":4,"lo":2100,"cls":3,"n":689},{"area":4,"lo":2100,"cls":4,"n":133},{"area":4,"lo":2100,"cls":6,"n":221},{"area":4,"lo":2200,"cls":2,"n":42},{"area":4,"lo":2200,"cls":3,"n":935},{"area":4,"lo":2200,"cls":4,"n":187},{"area":4,"lo":2200,"cls":6,"n":339},{"area":4,"lo":2300,"cls":2,"n":65},{"area":4,"lo":2300,"cls":3,"n":1178},{"area":4,"lo":2300,"cls":4,"n":120},{"area":4,"lo":2300,"cls":6,"n":603},{"area":4,"lo":2400,"cls":2,"n":181},{"area":4,"lo":2400,"cls":3,"n":741},{"area":4,"lo":2400,"cls":4,"n":13},{"area":4,"lo":2400,"cls":6,"n":570},{"area":4,"lo":2500,"cls":2,"n":313},{"area":4,"lo":2500,"cls":3,"n":161},{"area":4,"lo":2500,"cls":6,"n":50},{"area":4,"lo":2600,"cls":2,"n":12},{"area":4,"lo":2600,"cls":3,"n":11}];
+const REAL=[{"area":1,"lo":2400,"cls":2,"n":29},{"area":1,"lo":2400,"cls":5,"n":15},{"area":1,"lo":2500,"cls":1,"n":39},{"area":1,"lo":2500,"cls":2,"n":1296},{"area":1,"lo":2500,"cls":5,"n":26},{"area":1,"lo":2600,"cls":1,"n":76},{"area":1,"lo":2600,"cls":2,"n":2538},{"area":1,"lo":2600,"cls":5,"n":90},{"area":1,"lo":2700,"cls":1,"n":544},{"area":1,"lo":2700,"cls":2,"n":4030},{"area":1,"lo":2700,"cls":5,"n":379},{"area":1,"lo":2800,"cls":1,"n":924},{"area":1,"lo":2800,"cls":2,"n":4666},{"area":1,"lo":2800,"cls":5,"n":149},{"area":1,"lo":2900,"cls":1,"n":2690},{"area":1,"lo":2900,"cls":2,"n":8079},{"area":1,"lo":2900,"cls":5,"n":83},{"area":1,"lo":3000,"cls":1,"n":4543},{"area":1,"lo":3000,"cls":2,"n":4733},{"area":1,"lo":3100,"cls":1,"n":5403},{"area":1,"lo":3100,"cls":2,"n":2479},{"area":1,"lo":3100,"cls":7,"n":85},{"area":1,"lo":3200,"cls":1,"n":5020},{"area":1,"lo":3200,"cls":2,"n":1268},{"area":1,"lo":3200,"cls":7,"n":395},{"area":1,"lo":3300,"cls":1,"n":1339},{"area":1,"lo":3300,"cls":2,"n":43},{"area":1,"lo":3300,"cls":7,"n":412},{"area":1,"lo":3400,"cls":1,"n":355},{"area":1,"lo":3400,"cls":7,"n":110},{"area":1,"lo":3500,"cls":1,"n":180},{"area":1,"lo":3500,"cls":7,"n":14},{"area":1,"lo":3600,"cls":1,"n":60},{"area":1,"lo":3600,"cls":7,"n":1},{"area":2,"lo":2900,"cls":1,"n":57},{"area":2,"lo":2900,"cls":2,"n":17},{"area":2,"lo":3000,"cls":1,"n":221},{"area":2,"lo":3000,"cls":2,"n":241},{"area":2,"lo":3100,"cls":1,"n":1158},{"area":2,"lo":3100,"cls":2,"n":475},{"area":2,"lo":3200,"cls":1,"n":1249},{"area":2,"lo":3200,"cls":2,"n":729},{"area":2,"lo":3200,"cls":7,"n":8},{"area":2,"lo":3300,"cls":1,"n":786},{"area":2,"lo":3300,"cls":2,"n":320},{"area":2,"lo":3300,"cls":7,"n":126},{"area":2,"lo":3400,"cls":1,"n":217},{"area":2,"lo":3400,"cls":2,"n":12},{"area":2,"lo":3400,"cls":7,"n":217},{"area":2,"lo":3500,"cls":7,"n":96},{"area":2,"lo":3600,"cls":7,"n":17},{"area":3,"lo":2200,"cls":3,"n":6},{"area":3,"lo":2300,"cls":2,"n":21},{"area":3,"lo":2300,"cls":3,"n":124},{"area":3,"lo":2300,"cls":6,"n":118},{"area":3,"lo":2400,"cls":1,"n":2},{"area":3,"lo":2400,"cls":2,"n":146},{"area":3,"lo":2400,"cls":3,"n":548},{"area":3,"lo":2400,"cls":6,"n":314},{"area":3,"lo":2500,"cls":1,"n":60},{"area":3,"lo":2500,"cls":2,"n":945},{"area":3,"lo":2500,"cls":3,"n":1029},{"area":3,"lo":2500,"cls":5,"n":76},{"area":3,"lo":2500,"cls":6,"n":491},{"area":3,"lo":2600,"cls":1,"n":234},{"area":3,"lo":2600,"cls":2,"n":1826},{"area":3,"lo":2600,"cls":3,"n":808},{"area":3,"lo":2600,"cls":5,"n":79},{"area":3,"lo":2600,"cls":6,"n":359},{"area":3,"lo":2700,"cls":1,"n":472},{"area":3,"lo":2700,"cls":2,"n":3039},{"area":3,"lo":2700,"cls":3,"n":272},{"area":3,"lo":2700,"cls":5,"n":315},{"area":3,"lo":2700,"cls":6,"n":179},{"area":3,"lo":2800,"cls":1,"n":1101},{"area":3,"lo":2800,"cls":2,"n":4394},{"area":3,"lo":2800,"cls":3,"n":58},{"area":3,"lo":2800,"cls":5,"n":560},{"area":3,"lo":2800,"cls":6,"n":37},{"area":3,"lo":2800,"cls":7,"n":6},{"area":3,"lo":2900,"cls":1,"n":2026},{"area":3,"lo":2900,"cls":2,"n":5786},{"area":3,"lo":2900,"cls":5,"n":126},{"area":3,"lo":2900,"cls":6,"n":1},{"area":3,"lo":2900,"cls":7,"n":15},{"area":3,"lo":3000,"cls":1,"n":3465},{"area":3,"lo":3000,"cls":2,"n":4557},{"area":3,"lo":3000,"cls":5,"n":1},{"area":3,"lo":3100,"cls":1,"n":4438},{"area":3,"lo":3100,"cls":2,"n":2785},{"area":3,"lo":3100,"cls":7,"n":36},{"area":3,"lo":3200,"cls":1,"n":3778},{"area":3,"lo":3200,"cls":2,"n":1376},{"area":3,"lo":3200,"cls":7,"n":453},{"area":3,"lo":3300,"cls":1,"n":1687},{"area":3,"lo":3300,"cls":2,"n":201},{"area":3,"lo":3300,"cls":7,"n":1350},{"area":3,"lo":3400,"cls":1,"n":244},{"area":3,"lo":3400,"cls":2,"n":3},{"area":3,"lo":3400,"cls":7,"n":647},{"area":3,"lo":3500,"cls":7,"n":9},{"area":3,"lo":3600,"cls":7,"n":15},{"area":3,"lo":3700,"cls":7,"n":62},{"area":3,"lo":3800,"cls":7,"n":28},{"area":4,"lo":1800,"cls":3,"n":3},{"area":4,"lo":1800,"cls":6,"n":12},{"area":4,"lo":1900,"cls":3,"n":138},{"area":4,"lo":1900,"cls":4,"n":1},{"area":4,"lo":1900,"cls":6,"n":83},{"area":4,"lo":2000,"cls":3,"n":463},{"area":4,"lo":2000,"cls":4,"n":69},{"area":4,"lo":2000,"cls":6,"n":112},{"area":4,"lo":2100,"cls":2,"n":9},{"area":4,"lo":2100,"cls":3,"n":690},{"area":4,"lo":2100,"cls":4,"n":139},{"area":4,"lo":2100,"cls":6,"n":216},{"area":4,"lo":2200,"cls":2,"n":41},{"area":4,"lo":2200,"cls":3,"n":927},{"area":4,"lo":2200,"cls":4,"n":188},{"area":4,"lo":2200,"cls":6,"n":347},{"area":4,"lo":2300,"cls":2,"n":67},{"area":4,"lo":2300,"cls":3,"n":1174},{"area":4,"lo":2300,"cls":4,"n":134},{"area":4,"lo":2300,"cls":6,"n":591},{"area":4,"lo":2400,"cls":2,"n":184},{"area":4,"lo":2400,"cls":3,"n":743},{"area":4,"lo":2400,"cls":4,"n":17},{"area":4,"lo":2400,"cls":6,"n":561},{"area":4,"lo":2500,"cls":2,"n":314},{"area":4,"lo":2500,"cls":3,"n":157},{"area":4,"lo":2500,"cls":4,"n":1},{"area":4,"lo":2500,"cls":6,"n":52},{"area":4,"lo":2600,"cls":2,"n":12},{"area":4,"lo":2600,"cls":3,"n":11}];
+const ZONES=[{c:4,lo:1800,hi:2500},{c:3,lo:1524,hi:2744},{c:6,lo:1800,hi:2800},{c:5,lo:2286,hi:3200},{c:2,lo:1830,hi:3354,core:2440},{c:1,lo:2750,hi:3500},{c:7,lo:3300,hi:3600}];
+const LO0=1800,LO1=3800,STEP=100,N=(LO1-LO0)/STEP;
+const W=250,D=250,H=14;
+// expected shares per slice (idealised): weight 1 inside range, 2 inside lodgepole core
+function expected(lo){const mid=lo+STEP/2,w=Array(7).fill(0);
+ for(const z of ZONES){if(mid>=z.lo&&mid<=z.hi){w[z.c-1]=(z.core&&mid>=z.core)?2:1}}
+ const s=w.reduce((a,b)=>a+b,0);return s?w.map(x=>x/s):w}
+function shares(src,area,lo){const w=Array(7).fill(0);
+ for(const r of src){if(r.lo===lo&&(area==="all"||r.area==+area))w[r.cls-1]+=r.n}
+ const s=w.reduce((a,b)=>a+b,0);return{sh:s?w.map(x=>x/s):w,n:s,cnt:w}}
+const left=PRED&&PRED.length?PRED:REAL;
+document.getElementById("srcL").textContent=PRED&&PRED.length?"Predicted classes on the held-out test set":"Real labels (predictions not exported yet)";
+// UI
+const sel=document.getElementById("area");
+sel.innerHTML='<option value="all">All four areas</option>'+Object.entries(AREAS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");
+document.getElementById("legend").innerHTML=CLASSES.map((c,i)=>`<span><i style="background:${COLORS[i]}"></i>${c}</span>`).join("");
+const tip=document.getElementById("tip");
+let state={rx:52,ry:-32,zoom:1,diffOn:false,spin:false};
+const stages=[document.getElementById("s1"),document.getElementById("s2")];
+function mk(cls,css){const d=document.createElement("div");d.className=cls;Object.assign(d.style,css);return d}
+function stripes(sh){return sh.map((v,i)=>v>0?`<b style="width:${v*100}%;background:${COLORS[i]}"></b>`:"").join("")}
+function dom(sh){let m=0;sh.forEach((v,i)=>{if(v>sh[m])m=i});return m}
+function build(){
+ const area=sel.value,gap=+document.getElementById("gap").value;
+ let diffs=[],cmp=0,cmpN=0;
+ stages.forEach((st,si)=>{
+  st.innerHTML="";
+  for(let i=0;i<N;i++){
+   const lo=LO0+i*STEP;
+   const L=shares(left,area,lo),E=expected(lo);
+   const sh=si===0?L.sh:E, has=si===0?L.n>0:E.some(v=>v>0);
+   const slab=mk("slab",{width:W+"px",height:H+"px",left:-W/2+"px",top:-H/2+"px"});
+   slab.style.transform=`translateY(${-(i*(H+gap))+ (N*(H+gap))/2}px)`;
+   slab.dataset.lo=lo;
+   if(!has){slab.style.opacity=".12"}
+   const dm=has?dom(sh):0, base=COLORS[dm];
+   const sideCol=has?base:"#999";
+   const top=mk("face top",{width:W+"px",height:D+"px",top:(H-D)/2+"px",transform:`rotateX(90deg) translateZ(${H/2}px)`});top.innerHTML=has?stripes(sh):"";
+   const front=mk("face side",{width:W+"px",height:H+"px",transform:`translateZ(${D/2}px)`,background:sideCol,filter:"brightness(.78)"});
+   const back=mk("face side",{width:W+"px",height:H+"px",transform:`rotateY(180deg) translateZ(${D/2}px)`,background:sideCol,filter:"brightness(.55)"});
+   const right=mk("face side",{width:D+"px",height:H+"px",left:(W-D)/2+"px",transform:`rotateY(90deg) translateZ(${W/2}px)`,background:sideCol,filter:"brightness(.66)"});
+   const lft=mk("face side",{width:D+"px",height:H+"px",left:(W-D)/2+"px",transform:`rotateY(-90deg) translateZ(${W/2}px)`,background:sideCol,filter:"brightness(.66)"});
+   [top,front,back,right,lft].forEach(f=>slab.appendChild(f));
+   if(i%5===0){const a=mk("axis",{left:W/2+14+"px",top:"-2px",transform:`rotateY(90deg) translateZ(${D/2}px) rotateY(-90deg)`});a.textContent=lo+" m";slab.appendChild(a)}
+   slab.addEventListener("mousemove",e=>showTip(e,si,lo,L,E));
+   slab.addEventListener("mouseleave",()=>tip.style.display="none");
+   slab._info={lo,L,E,has:has,L_has:L.n>0};
+   st.appendChild(slab);
+  }
+ });
+ // disagreement metric
+ const s1=[...stages[0].children],s2=[...stages[1].children];
+ let tv=0,k=0,flagged=[];
+ for(let i=0;i<N;i++){const a=s1[i]._info,b=s2[i]._info;
+  if(a.L.n>0){const d=0.5*a.L.sh.reduce((s,v,j)=>s+Math.abs(v-b.E[j]),0);tv+=d*a.L.n;k+=a.L.n;
+   const same=dom(a.L.sh)===dom(b.E);flagged.push(!same||d>0.5)}else flagged.push(false)}
+ s1.forEach((s,i)=>{s._flag=flagged[i];s2[i]._flag=flagged[i]});
+ document.getElementById("score").textContent=k?`Mean overlap with ecology: ${(100*(1-tv/k)).toFixed(0)}%`:"";
+ applyDiff();apply();
+}
+function applyDiff(){stages.forEach(st=>[...st.children].forEach(s=>{
+ s.classList.toggle("hl",state.diffOn&&!!s._flag);s.classList.toggle("dim",state.diffOn&&!s._flag)}))}
+function showTip(e,si,lo,L,E){
+ const src=si===0?L.sh:E;
+ const rows=src.map((v,i)=>[i,v]).filter(x=>x[1]>0.004).sort((a,b)=>b[1]-a[1]);
+ let h=`<b>${lo}–${lo+STEP} m</b>`;
+ if(si===0)h+=` · ${L.n.toLocaleString()} cells`;
+ h+="<br>"+rows.map(([i,v])=>`<i style="background:${COLORS[i]}"></i>${CLASSES[i]} ${(v*100).toFixed(0)}%`).join("<br>");
+ if(si===1){const l=L.n>0?CLASSES[dom(L.sh)]:"none";h+=`<br><span style="opacity:.7">Model's top type here: ${l}</span>`}
+ tip.innerHTML=h;tip.style.display="block";tip.style.left=Math.min(e.clientX+14,innerWidth-270)+"px";tip.style.top=(e.clientY+14)+"px"}
+function apply(){
+ stages.forEach(st=>{st.style.transform=`translateY(${-N*0}px) scale(${state.zoom}) rotateX(${-state.rx}deg) rotateY(${state.ry}deg)`})}
+// interaction: drag rotates both towers together
+let drag=null;
+[document.getElementById("p1"),document.getElementById("p2")].forEach(p=>{
+ p.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,rx:state.rx,ry:state.ry};p.setPointerCapture(e.pointerId)});
+ p.addEventListener("pointermove",e=>{if(!drag)return;
+  state.ry=drag.ry+(e.clientX-drag.x)*0.4;state.rx=Math.max(8,Math.min(88,drag.rx+(e.clientY-drag.y)*0.3));
+  document.getElementById("tilt").value=state.rx;document.getElementById("spin").value=((state.ry+180)%360+360)%360-180;apply()});
+ p.addEventListener("pointerup",()=>drag=null);
+ p.addEventListener("wheel",e=>{e.preventDefault();state.zoom=Math.max(.5,Math.min(2.2,state.zoom*(e.deltaY<0?1.08:.92)));apply()},{passive:false});
+});
+sel.onchange=build;
+document.getElementById("gap").oninput=build;
+document.getElementById("tilt").oninput=e=>{state.rx=+e.target.value;apply()};
+document.getElementById("spin").oninput=e=>{state.ry=+e.target.value;apply()};
+document.getElementById("diff").onclick=e=>{state.diffOn=!state.diffOn;e.target.classList.toggle("on",state.diffOn);applyDiff()};
+document.getElementById("reset").onclick=()=>{state={...state,rx:52,ry:-32,zoom:1};document.getElementById("tilt").value=52;document.getElementById("spin").value=-32;document.getElementById("gap").value=14;build()};
+let raf=null;
+document.getElementById("play").onclick=e=>{state.spin=!state.spin;e.target.classList.toggle("on",state.spin);e.target.textContent=state.spin?"❚❚ Pause":"▶ Auto-rotate";
+ const tick=()=>{if(!state.spin)return;state.ry+=0.5;document.getElementById("spin").value=((state.ry+180)%360+360)%360-180;apply();raf=requestAnimationFrame(tick)};if(state.spin)tick()};
+build();
+</script></body></html>
