@@ -49,9 +49,9 @@ body.night .layer canvas{filter:brightness(.62) drop-shadow(0 2px 3px rgba(0,0,0
 <p>Each sheet is the terrain above one elevation level, built from real elevation data. The four wilderness areas are painted onto the terrain itself: at each elevation, a pixel takes the cover type found at that height in that area. Left, the labels in the dataset; right, what the model predicted. Drag to rotate, scroll to zoom, hover an area for details.</p>
 </header>
 <div class="bar">
-<label>Separate layers <input type="range" id="gap" min="2" max="70" value="26"></label>
+<label>Separate layers <input type="range" id="gap" min="2" max="70" value="42"></label>
 <label>Tilt <input type="range" id="tilt" min="0" max="80" value="55"></label>
-<label>Spin <input type="range" id="spin" min="-180" max="180" value="0"></label>
+<label>Spin <input type="range" id="spin" min="-180" max="180" value="-28"></label>
 <button id="plan">Plan view</button>
 <button id="diff">Show model mistakes</button>
 <button id="play">▶ Auto-rotate</button>
@@ -136,7 +136,7 @@ function layerCanvas(level,idx,key,diff){
 const fmt=n=>n.toLocaleString("en-US");
 function dist(obj){const a=Object.keys(obj).map(k=>[+k-1,obj[k]]),t=a.reduce((s,x)=>s+x[1],0);return a.map(([i,v])=>[i,v/t]).filter(x=>x[1]>0).sort((p,q)=>q[1]-p[1])}
 // --- state + DOM
-const st={gap:26,tilt:55,spin:0,zoom:1,mode:"mix",hover:null,play:false};
+const st={gap:42,tilt:55,spin:-28,zoom:1,mode:"mix",hover:null,play:false};
 const panes=[{el:document.getElementById("p1"),stage:document.getElementById("s1"),key:"real"},{el:document.getElementById("p2"),stage:document.getElementById("s2"),key:"pred"}];
 function drawOverlay(p){
  const g=p.ctx;g.clearRect(0,0,PW,PH);
@@ -190,10 +190,10 @@ document.getElementById("gap").oninput=e=>{st.gap=+e.target.value;apply()};
 document.getElementById("tilt").oninput=e=>{st.tilt=+e.target.value;apply()};
 document.getElementById("spin").oninput=e=>{st.spin=+e.target.value;apply()};
 let saved=null;
-document.getElementById("plan").onclick=e=>{if(st.tilt>0){saved={t:st.tilt,s:st.spin};st.tilt=0;st.spin=0;e.target.classList.add("on")}else{st.tilt=saved?saved.t:55;st.spin=saved?saved.s:0;e.target.classList.remove("on")}sync()};
+document.getElementById("plan").onclick=e=>{if(st.tilt>0.5){saved={t:st.tilt,s:st.spin,g:st.gap};st.tilt=0;st.spin=0;st.gap=3;e.target.classList.add("on")}else{st.tilt=saved?saved.t:55;st.spin=saved?saved.s:-28;st.gap=saved?saved.g:26;e.target.classList.remove("on")}document.getElementById("gap").value=st.gap;sync()};
 document.getElementById("diff").onclick=e=>{st.mode=st.mode==="mix"?"err":"mix";e.target.classList.toggle("on",st.mode==="err");document.getElementById("errkey").style.display=st.mode==="err"?"flex":"none";e.target.textContent=st.mode==="err"?"Show cover types":"Show model mistakes";const pp=panes[1];pp.layers.forEach((d,i)=>{const nc=layerCanvas(LEVELS[i],i,pp.key,st.mode==="err");nc.style.width=PW+"px";nc.style.height=PH+"px";d.replaceChild(nc,d.firstChild)});panes.forEach(drawOverlay)};
 document.getElementById("night").onclick=e=>{document.body.classList.toggle("night");e.target.textContent=document.body.classList.contains("night")?"☀ Day":"☾ Night"};
-document.getElementById("reset").onclick=()=>{Object.assign(st,{gap:26,tilt:55,spin:0,zoom:1});document.getElementById("gap").value=26;sync()};
+document.getElementById("reset").onclick=()=>{Object.assign(st,{gap:26,tilt:55,spin:-28,zoom:1});document.getElementById("gap").value=26;document.getElementById("plan").classList.remove("on");sync()};
 document.getElementById("play").onclick=e=>{st.play=!st.play;e.target.classList.toggle("on",st.play);e.target.textContent=st.play?"❚❚ Pause":"▶ Auto-rotate";
  const tick=()=>{if(!st.play)return;st.spin+=.35;sync();requestAnimationFrame(tick)};tick()};
 addEventListener("resize",apply);
@@ -204,4 +204,14 @@ document.getElementById("cards").innerHTML=AREAS.slice().sort((a,b)=>a.id-b.id).
  return`<div class="card"><h3>${a.name}</h3><small>${fmt(ap.n)} test cells · ${fmt(s.elev_p05)}–${fmt(s.elev_p95)} m · <b>${(ap.accuracy*100).toFixed(1)}%</b> correct</small>
  <div class="row"><em>Real</em>${bar("real")}</div><div class="row"><em>Predicted</em>${bar("pred")}</div></div>`}).join("");
 panes.forEach(drawOverlay);apply();
+// intro: show the stacked layers first, then glide into plan view
+let anim=null,introT=null;
+function stopAnim(){cancelAnimationFrame(anim);clearTimeout(introT)}
+function animateTo(to,ms){const from={tilt:st.tilt,spin:st.spin,gap:st.gap},t0=performance.now();
+ const step=t=>{const u=Math.min(1,(t-t0)/ms),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
+  for(const k in to)st[k]=from[k]+(to[k]-from[k])*e;document.getElementById("gap").value=st.gap;sync();if(u<1)anim=requestAnimationFrame(step)};
+ anim=requestAnimationFrame(step)}
+["pointerdown","wheel","keydown"].forEach(ev=>addEventListener(ev,stopAnim,{capture:true,passive:true}));
+if(matchMedia("(prefers-reduced-motion: reduce)").matches){st.tilt=0;st.spin=0;st.gap=3;document.getElementById("plan").classList.add("on");document.getElementById("gap").value=3;saved={t:55,s:-28,g:26};sync()}
+else introT=setTimeout(()=>{saved={t:55,s:-28,g:26};document.getElementById("plan").classList.add("on");animateTo({tilt:0,spin:0,gap:3},2400)},2000);
 </script></body></html>
