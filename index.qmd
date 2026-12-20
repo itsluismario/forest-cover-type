@@ -117,7 +117,7 @@ viewof distView = Inputs.radio(["Rows", "% of training set", "Rows (log scale)"]
 
 ```{ojs}
 Plot.plot({
-  height: 340, marginLeft: 150, marginRight: 70,
+  height: 374, marginBottom: 64, marginLeft: 150, marginRight: 70,
   x: {
     type: distView.includes("log") ? "log" : "linear",
     label: distView === "% of training set" ? "Share of training rows (%)" : "Training rows",
@@ -194,7 +194,7 @@ viewof elevMode = Inputs.radio(["Share of cells in each slice", "Number of cells
   const norm = elevMode.startsWith("Share");
   const order = [1, 2, 3, 4].map(a => areaNames[a]);
   return Plot.plot({
-    width: 960, height: 540, marginLeft: 62, marginRight: 20, marginBottom: 44,
+    width: 960, height: 560, marginLeft: 62, marginRight: 20, marginBottom: 64,
     fx: {label: null, domain: order, padding: 0.24},
     x: {label: norm ? "Share of cells →" : "Number of cells →", tickFormat: norm ? "%" : "s", ticks: norm ? [0, 0.5, 1] : 2, grid: true},
     y: {label: "Elevation (m)  ↑", grid: true, domain: [1700, 3900]},
@@ -376,7 +376,7 @@ viewof rec = Inputs.range([0, 1], {value: 0.3, step: 0.01, label: "Recall", widt
   const f1 = (prec + rec) === 0 ? 0 : 2 * prec * rec / (prec + rec);
   const avg = (prec + rec) / 2;
   return Plot.plot({
-    height: 170, marginLeft: 190, marginRight: 50,
+    height: 204, marginBottom: 64, marginLeft: 190, marginRight: 50,
     x: {domain: [0, 1], grid: true, label: "Score"},
     y: {label: null},
     marks: [
@@ -466,7 +466,7 @@ viewof metric = Inputs.radio(
   const isTime = metric === "fit";
   const sorted = [...models].sort((a, b) => isTime ? a[metric] - b[metric] : b[metric] - a[metric]);
   return Plot.plot({
-    height: 330, marginLeft: 230, marginRight: 60,
+    height: 364, marginBottom: 64, marginLeft: 230, marginRight: 60,
     x: {label: isTime ? "Seconds per fit (lower is faster)" : "Mean over 5 folds", grid: true, domain: isTime ? [0, 15] : [0, 1]},
     y: {label: null, domain: sorted.map(d => d.name)},
     marks: [
@@ -499,16 +499,16 @@ elevCoefs = [
   {cls: "4 · Cottonwood/Willow", v: -4.860}
 ]
 Plot.plot({
-  height: 230, marginLeft: 170, marginRight: 60, marginTop: 20, marginBottom: 50,
+  height: 244, marginLeft: 170, marginRight: 60, marginTop: 20, marginBottom: 64,
   x: {label: "Logistic-regression coefficient for Elevation (standardized)", grid: true, domain: [-6.5, 9]},
   y: {label: null, domain: elevCoefs.map(d => d.cls)},
   marks: [
     Plot.barX(elevCoefs, {y: "cls", x: "v", fill: d => d.v > 0 ? pal.pine : pal.red,
       title: d => `${d.cls}: ${d.v > 0 ? "+" : ""}${d.v}`}),
     Plot.text(elevCoefs.filter(d => d.v > 0), {y: "cls", x: "v", text: d => "+" + d.v.toFixed(2),
-      dx: 6, dy: bandDy(230, 20, 50, elevCoefs.length), textAnchor: "start", fontWeight: 600}),
+      dx: 6, textAnchor: "start", fontWeight: 600}),
     Plot.text(elevCoefs.filter(d => d.v <= 0), {y: "cls", x: "v", text: d => d.v.toFixed(2),
-      dx: -6, dy: bandDy(230, 20, 50, elevCoefs.length), textAnchor: "end", fontWeight: 600}),
+      dx: -6, textAnchor: "end", fontWeight: 600}),
     Plot.ruleX([0])
   ]
 })
@@ -528,7 +528,7 @@ rfRuns = [
   {name: "default (unlimited depth)",      f1: 0.798, trainF1: 1.000}
 ]
 Plot.plot({
-  height: 230, marginLeft: 190, marginRight: 20,
+  height: 264, marginBottom: 64, marginLeft: 190, marginRight: 20,
   x: {label: "Macro F1", domain: [0.4, 1.02], grid: true},
   y: {label: null, domain: rfRuns.map(d => d.name)},
   marks: [
@@ -545,7 +545,7 @@ The unconstrained forest memorizes its training data (train 1.000, gap 0.202) **
 
 ```{ojs}
 Plot.plot({
-  height: 300, marginLeft: 230, marginRight: 20,
+  height: 334, marginBottom: 64, marginLeft: 230, marginRight: 20,
   x: {label: "Macro F1", domain: [0, 1.02], grid: true},
   y: {label: null, domain: models.map(d => d.name)},
   marks: [
@@ -683,7 +683,7 @@ stages = [
   {stage: "Optuna · refined (20 trials)", score: 0.8540, note: "Best at trial 14, ~23 min"}
 ]
 Plot.plot({
-  height: 250, marginLeft: 200, marginRight: 60,
+  height: 284, marginBottom: 64, marginLeft: 200, marginRight: 60,
   x: {domain: [0.6, 0.9], label: "Mean CV Macro F1", grid: true},
   y: {label: null, domain: stages.map(d => d.stage)},
   marks: [
@@ -699,12 +699,12 @@ Plot.plot({
 
 The refined study improved on default XGBoost by **+0.051** Macro F1 (and by 0.044 over the random forest with engineered features), and the fold-to-fold standard deviation fell from 0.010 to 0.006. The price is time: about **13.6 s per fit** versus 2.1 s for the default model. The tuned model still overfits (train 1.000), but its train–validation gap shrank from 0.155 to 0.146.
 
-::::: {.cards}
+::::: {.cards .one-col}
 :::: card-lite
 #### Which knobs mattered most?
 ```{ojs}
 Plot.plot({
-  height: 190, marginLeft: 150, marginRight: 40,
+  height: 300, marginBottom: 64, marginLeft: 250, marginRight: 50,
   x: {domain: [0, 0.5], label: "Relative importance", grid: true},
   y: {label: null},
   marks: [
@@ -732,7 +732,7 @@ A good score is not enough — we want to know *what the model relies on* and wh
 
 ### Two ways of ranking features that disagree
 
-::::: {.cards}
+::::: {.cards .one-col}
 :::: card-lite
 #### Built-in importance (gain)
 Average loss reduction per split. Dominated by soil types: 9 of the top 10 features are soil indicators.
@@ -760,7 +760,7 @@ shapTop = [
   {f: "Wilderness_Area4", v: 0.34}
 ]
 Plot.plot({
-  height: 230, marginLeft: 215, marginRight: 40,
+  height: 360, marginBottom: 64, marginLeft: 290, marginRight: 50,
   x: {label: "Mean |SHAP value|", grid: true, domain: [0, 2.3]},
   y: {label: null},
   marks: [
@@ -803,16 +803,16 @@ viewof shapCase = Inputs.radio(["Correct (predicted 4)", "Wrong (predicted 3)"],
   ];
   return html`<div>
     ${Plot.plot({
-      height: 70 + 38 * data.length, marginLeft: 220, marginRight: 60, marginTop: 20, marginBottom: 50,
+      height: 70 + 38 * data.length + 14, marginLeft: 220, marginRight: 60, marginTop: 20, marginBottom: 64,
       x: {label: "SHAP contribution to the predicted class score", grid: true, domain: [-3, 11]},
       y: {label: null, domain: data.map(d => d.f)},
       marks: [
         Plot.barX(data, {y: "f", x: "v", fill: d => d.v >= 0 ? (ok ? pal.pine : pal.amber) : pal.red,
           title: d => `${d.f}: ${d.v > 0 ? "+" : ""}${d.v}`}),
         Plot.text(data.filter(d => d.v >= 0), {y: "f", x: "v", text: d => "+" + d.v.toFixed(2),
-          dx: 6, dy: bandDy(70 + 38 * data.length, 20, 50, data.length), textAnchor: "start", fontWeight: 600}),
+          dx: 6, textAnchor: "start", fontWeight: 600}),
         Plot.text(data.filter(d => d.v < 0), {y: "f", x: "v", text: d => d.v.toFixed(2),
-          dx: -6, dy: bandDy(70 + 38 * data.length, 20, 50, data.length), textAnchor: "end", fontWeight: 600}),
+          dx: -6, textAnchor: "end", fontWeight: 600}),
         Plot.ruleX([0])
       ]
     })}
@@ -850,7 +850,7 @@ viewof classMetric = Inputs.radio(
 {
   const macro = {f1: 0.950, p: 0.959, r: 0.942}[classMetric];
   return Plot.plot({
-    height: 340, marginLeft: 150, marginRight: 50,
+    height: 374, marginBottom: 64, marginLeft: 150, marginRight: 50,
     x: {domain: [0.8, 1], label: `Test-set score (dashed line = macro average ${macro.toFixed(3)})`, grid: true},
     y: {label: null, domain: classes.map(d => d.label)},
     marks: [
@@ -953,7 +953,7 @@ viewof expArea = Inputs.radio(["All four areas", ...[1, 2, 3, 4].map(a => areaNa
   for (const [lo, m] of byKey) for (const [cls, n] of m) data.push({lo, hi: lo + 100, cls, type: classes[cls - 1].name, n});
   const dom = [1500, 3900];
   const left = Plot.plot({
-    width: 520, height: 520, marginLeft: 58, marginBottom: 40,
+    width: 520, height: 544, marginLeft: 58, marginBottom: 64,
     title: usePred ? "Model prediction" : "Real labels (the model's predictions are not exported yet)",
     x: {label: "Share of cells in the slice →", tickFormat: "%", ticks: 4, grid: true},
     y: {label: "Elevation (m)  ↑", domain: dom, grid: true},
@@ -1068,7 +1068,7 @@ viewof mapClass = Inputs.select(
   const only = mapFocus === "Mistakes only";
   const key = mapView === "Real class" ? "true" : "pred";
   const chart = Plot.plot({
-    height: 560, marginLeft: 72, marginBottom: 40, marginTop: 20,
+    height: 584, marginLeft: 72, marginBottom: 64, marginTop: 20,
     x: {domain: [0.5, 4.5], ticks: [1, 2, 3, 4], tickFormat: a => areaNames[a], label: null, tickSize: 0},
     y: {domain: [1850, 3850], label: "Elevation (m)  ↑", grid: true},
     color: {domain: classes.map(d => d.id), range: classColor, legend: true, tickFormat: id => classes[id - 1].label},
@@ -1098,7 +1098,7 @@ ladder = [
   {step: "Final model on test set",      v: 0.950, kind: "test"}
 ]
 Plot.plot({
-  height: 300, marginLeft: 200, marginRight: 60,
+  height: 334, marginBottom: 64, marginLeft: 200, marginRight: 60,
   x: {domain: [0, 1], grid: true, label: "Macro F1"},
   y: {label: null, domain: ladder.map(d => d.step)},
   marks: [

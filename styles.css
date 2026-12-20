@@ -434,3 +434,12 @@ form[class*="-range"][style*="760"] input[type="range"] { min-width: 380px; }
 .mstack b { display: block; height: 100%; }
 .msec { margin-top: 10px; color: var(--muted); font-size: 0.78rem; }
 .mcard .pr { display: block; margin-top: 3px; }
+
+/* All Observable Plot charts: readable 14 px text (Plot's default is 10 px) */
+svg[class*="plot-"] text,
+svg[class*="plot-"] { font-size: 14px !important; }
+[class*="plot-"][class*="-swatches"],
+[class*="plot-"][class*="-swatches"] * { font-size: 14px !important; }
+
+/* a .cards row that should stack its cards full width */
+.cards.one-col { grid-template-columns: 1fr; }
