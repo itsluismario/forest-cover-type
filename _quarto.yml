@@ -5,6 +5,9 @@ project:
   # execute notebooks/*.ipynb (which need data that is not committed) and README.md.
   render:
     - index.qmd
+  # Copied as-is into docs/ so the report can embed the 3D map in an iframe.
+  resources:
+    - explorer3d.html
 
 website:
   title: "Forest Cover Type · DSCI 573 · Group 29"

@@ -176,419 +176,6 @@ Stunted, wind-shaped trees at the treeline, at the highest elevations: about 3,2
 ::::
 :::::
 
-## The exact region and an elevation cross-section {#region}
-
-Two views of the same place. **Left:** the exact shape of the four wilderness areas (a geoshape, like the ones in Altair), colored by the setting you choose in “Fill areas by” below. **Right:** a *cross-section* — the terrain seen from the side along the dashed red line. Elevation is the feature that separates the cover types best, so this is where the model's story becomes visible.
-
-```{ojs}
-html`<div class="loc-badge"><span>📍</span><b>Colorado, USA</b><i>·</i>Roosevelt National Forest<i>·</i>northern Front Range, near Fort Collins</div>`
-```
-
-All 581,012 cells come from **four wilderness areas of the Roosevelt National Forest**, in the northern Front Range of Colorado, near Fort Collins.
-
-<div class="note"><b>Location:</b> one state only, <b>Colorado, United States</b> 🇺🇸. The four areas sit inside the <b>Roosevelt National Forest</b>, in the northern Front Range of the Rocky Mountains, northwest of Fort Collins and about 100 km north of Denver. The nearest big cities are Fort Collins and Boulder.</div>
-
-```{ojs}
-//| output: false
-areaSummary = FileAttachment("results/area_summary.json").json()
-```
-
-```{ojs}
-//| output: false
-areaPins = [
-  {id: 1, name: "Rawah",           lon: -105.9557, lat: 40.7374},
-  {id: 2, name: "Neota",           lon: -105.8399, lat: 40.5232},
-  {id: 3, name: "Comanche Peak",   lon: -105.6658, lat: 40.5847},
-  {id: 4, name: "Cache la Poudre", lon: -105.4487, lat: 40.6613}
-]
-```
-
-#### Fill each area by what the model saw or predicted
-
-Since individual cells have no coordinates, we paint each **whole wilderness area** instead, using its official boundary. Choose what the color means.
-
-```{ojs}
-//| output: false
-areaGeo = {
-  try {
-    // bundled copy of the official USFS boundaries (simplified to ~300 m), so the page works offline from the service
-    const local = await FileAttachment("results/wilderness_areas.json").json().catch(() => null);
-    if (local && local.features && local.features.length) return local;
-    const names = ["RAWAH", "NEOTA", "COMANCHE PEAK", "CACHE LA POUDRE"];
-    const where = names.map(n => `UPPER(wildernessname) LIKE '%${n}%'`).join(" OR ");
-    const url = "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_Wilderness_01/MapServer/0/query?" +
-      new URLSearchParams({where, outFields: "wildernessname", outSR: "4326", f: "geojson"});
-    const gj = await (await fetch(url)).json();
-    if (!gj.features) throw new Error(JSON.stringify(gj.error || gj).slice(0, 160));
-    for (const f of gj.features) {
-      const n = (f.properties.wildernessname || "").toUpperCase();
-      f.properties.areaId = n.includes("RAWAH") ? 1 : n.includes("NEOTA") ? 2 : n.includes("COMANCHE") ? 3 : n.includes("CACHE") ? 4 : 0;
-    }
-    gj.features = gj.features.filter(f => f.properties.areaId);
-    if (!gj.features.length) throw new Error("no boundaries returned");
-    return gj;
-  } catch (err) {
-    mapStatus.innerHTML = `⚠️ Could not load the wilderness boundaries: <code>${err.message}</code>`;
-    return null;
-  }
-}
-```
-
-```{ojs}
-//| output: false
-areaPred = FileAttachment("results/area_predictions.json").json().catch(() => null)
-```
-
-```{ojs}
-mapFillOptions = areaPred
-  ? ["Real dominant type", "Predicted dominant type", "Model accuracy", "Share of one cover type", "Median elevation"]
-  : ["Real dominant type", "Share of one cover type", "Median elevation"]
-```
-
-```{ojs}
-viewof mapFill = Inputs.radio(mapFillOptions, {value: mapFillOptions[0], label: "Fill areas by"})
-```
-
-```{ojs}
-viewof mapFillClass = Inputs.select(new Map(classes.map(d => [d.label, d.id])), {value: 2, label: "Cover type (for “Share”)"})
-```
-
-```{ojs}
-//| output: false
-fillSpec = {
-  const ids = [1, 2, 3, 4];
-  const sum = a => areaSummary[a];
-  const dom = obj => +Object.entries(obj).sort((x, y) => y[1] - x[1])[0][0];
-  let values, color, legend;
-  if (mapFill === "Real dominant type" || mapFill === "Predicted dominant type") {
-    const real = mapFill.startsWith("Real");
-    const src = a => real ? sum(a).classes : areaPred[a].pred;
-    const colors = Object.fromEntries(ids.map(a => [a, classColor[dom(src(a)) - 1]]));
-    const used = [...new Set(ids.map(a => dom(src(a))))].sort();
-    return {colors, legend: html`<div class="legend-row">${used.map(c => html`<span><i style="background:${classColor[c - 1]}"></i>${classes[c - 1].name}</span>`)}</div>`};
-  }
-  if (mapFill === "Model accuracy") values = Object.fromEntries(ids.map(a => [a, areaPred[a].accuracy]));
-  else if (mapFill === "Median elevation") values = Object.fromEntries(ids.map(a => [a, sum(a).elev_median]));
-  else values = Object.fromEntries(ids.map(a => [a, (sum(a).classes[mapFillClass] || 0) / sum(a).n]));
-  const vs = Object.values(values);
-  const lo = mapFill === "Model accuracy" ? d3.min(vs) - 0.004 : (mapFill === "Median elevation" ? d3.min(vs) - 100 : 0);
-  const hi = mapFill === "Model accuracy" ? d3.max(vs) + 0.004 : d3.max(vs) * (mapFill === "Median elevation" ? 1.02 : 1.0001);
-  const scale = d3.scaleSequential(mapFill === "Model accuracy" ? d3.interpolateYlGn : mapFill === "Median elevation" ? d3.interpolateBlues : d3.interpolateYlGn).domain([lo, hi]);
-  const fmt = v => mapFill === "Median elevation" ? `${Math.round(v).toLocaleString()} m` : `${(100 * v).toFixed(mapFill === "Model accuracy" ? 1 : 0)}%`;
-  const colors = Object.fromEntries(ids.map(a => [a, scale(values[a])]));
-  const label = mapFill === "Share of one cover type" ? `Share of ${classes[mapFillClass - 1].name}` : mapFill;
-  return {colors, legend: html`<div class="legend-row"><span>${label}:</span>
-    <span class="grad" style="background:linear-gradient(to right,${scale(lo)},${scale((lo + hi) / 2)},${scale(hi)})"></span>
-    <span>${fmt(lo)} → ${fmt(hi)}</span>
-    ${ids.map(a => html`<span><i style="background:${colors[a]}"></i>${areaNames[a]} ${fmt(values[a])}</span>`)}</div>`};
-}
-```
-
-```{ojs}
-mapStatus = html`<p class="muted" style="min-height:1.2em;"></p>`
-```
-
-```{ojs}
-areaPred ? html`<table class="params wide">
-  <tr><th>Wilderness area</th><th>Test cells</th><th>Real dominant type</th><th>Predicted dominant type</th><th>Model accuracy</th></tr>
-  ${[1, 2, 3, 4].map(a => {
-    const dom = o => +Object.entries(o).sort((x, y) => y[1] - x[1])[0][0];
-    const r = dom(areaPred[a].real), p = dom(areaPred[a].pred);
-    return html`<tr><td>${areaNames[a]}</td><td>${areaPred[a].n.toLocaleString()}</td><td>${classes[r - 1].name}</td><td>${classes[p - 1].name}</td><td><b>${(100 * areaPred[a].accuracy).toFixed(1)}%</b></td></tr>`;
-  })}
-</table>
-<p class="muted">Accuracy is similar everywhere (97–98%), so the area-level colors barely change: the errors are not concentrated in one area. They are concentrated in <i>classes</i> that share an elevation band.</p>` : html``
-```
-
-<p class="muted">The colored shapes are the official boundaries (U.S. Forest Service, simplified to about 300 m). The dataset does not say where each 30 m cell is, so cells are not plotted individually — every color comes from the cells' <code>Wilderness_Area</code> column.</p>
-
-::::: {.cards}
-:::: card-lite
-#### What the map reveals
-**Cache la Poudre** is the lowest area (median 2,312 m) and the only one where Cottonwood/Willow (Class 4) grows: it sits along the river canyon. **Neota** is the highest and is dominated by Spruce/Fir. **Rawah** and **Comanche Peak** are mostly Lodgepole Pine and Spruce/Fir.
-::::
-:::: card-lite
-#### Why this matters for the model
-Wilderness area and elevation work together: the same elevation means different things in different areas. That is why `Wilderness_Area1–4` and `Elevation` are among the features the model leans on most.
-::::
-:::::
-
-
-```{ojs}
-//| output: false
-topojson = require("topojson-client@3")
-usStates = d3.json("https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json").catch(() => null)
-colorado = usStates ? topojson.feature(usStates, usStates.objects.states).features.find(f => f.id === "08") : null
-```
-
-```{ojs}
-//| output: false
-allStates = usStates ? topojson.feature(usStates, usStates.objects.states).features : []
-nearIds = ["08", "56", "31", "20", "40", "35", "49"]
-nearStates = allStates.filter(f => nearIds.includes(f.id))
-nearFC = ({type: "FeatureCollection", features: nearStates})
-bboxFeat = (w, s0, e, n) => ({type: "Feature", properties: {}, geometry: {type: "Polygon", coordinates: [[[w, s0], [e, s0], [e, n], [w, n], [w, s0]]]}})
-studyBox = {
-  if (!areaGeo) return null;
-  const xs = [], ys = [];
-  const walk = c => typeof c[0] === "number" ? (xs.push(c[0]), ys.push(c[1])) : c.forEach(walk);
-  areaGeo.features.forEach(f => walk(f.geometry.coordinates));
-  return [d3.min(xs), d3.min(ys), d3.max(xs), d3.max(ys)];
-}
-zoomMid = [-112.5, 34.6, -98.5, 44.6]
-zoomFront = [-107.6, 39.3, -103.6, 41.7]
-cities = [
-  {n: "Denver", lon: -104.9903, lat: 39.7392, big: 1}, {n: "Cheyenne", lon: -104.8202, lat: 41.14, big: 1},
-  {n: "Colorado Springs", lon: -104.8214, lat: 38.8339, big: 1}, {n: "Pueblo", lon: -104.6091, lat: 38.2544, big: 2},
-  {n: "Grand Junction", lon: -108.5506, lat: 39.0639, big: 1}, {n: "Fort Collins", lon: -105.0844, lat: 40.5853, big: 2},
-  {n: "Boulder", lon: -105.2705, lat: 40.015, big: 2}, {n: "Greeley", lon: -104.7091, lat: 40.4233, big: 2},
-  {n: "Loveland", lon: -105.075, lat: 40.3978, big: 3}, {n: "Estes Park", lon: -105.5217, lat: 40.3772, big: 2},
-  {n: "Laramie", lon: -105.5911, lat: 41.3114, big: 2}, {n: "Walden", lon: -106.2889, lat: 40.7314, big: 2},
-  {n: "Steamboat Springs", lon: -106.8317, lat: 40.485, big: 2}
-]
-zoomIn = studyBox ? [studyBox[0] - 0.35, studyBox[1] - 0.3, studyBox[2] + 0.35, studyBox[3] + 0.35] : null
-```
-
-```{ojs}
-viewof refZoom = Inputs.range([0, 100], {value: 0, step: 1, label: "Zoom  (out ⟷ in)", width: 760})
-```
-
-```{ojs}
-{
-  if (!allStates.length) return html`<p class="muted">The state outlines could not be loaded (they need internet), but the detailed shape below still works.</p>`;
-  const t = refZoom / 100;
-  const [[w0, s0], [e0, n0]] = d3.geoBounds(nearFC);
-  const target = zoomIn || [-106.2, 40.3, -105.2, 41.0];
-  const full = [w0, s0, e0, n0];
-  const c = [0, 1].map(k => (1 - t) * (full[k] + full[k + 2]) / 2 + t * (target[k] + target[k + 2]) / 2);
-  const hw = Math.exp((1 - t) * Math.log((full[2] - full[0]) / 2) + t * Math.log((target[2] - target[0]) / 2));
-  const hh = Math.exp((1 - t) * Math.log((full[3] - full[1]) / 2) + t * Math.log((target[3] - target[1]) / 2));
-  const view = [c[0] - hw, c[1] - hh, c[0] + hw, c[1] + hh];
-  const inView = (lon, lat) => lon > view[0] && lon < view[2] && lat > view[1] && lat < view[3];
-  const level = t < 0.3 ? 1 : t < 0.65 ? 2 : 3;
-  const fs = 12 + 2 * t;
-  const pts = cities.filter(d => d.big <= level && inView(d.lon, d.lat));
-  const stLabels = nearStates.map(f => ({n: f.properties.name, c: d3.geoCentroid(f)})).filter(d => inView(d.c[0], d.c[1]));
-  const center = areaPins.reduce((a, d) => [a[0] + d.lon / 4, a[1] + d.lat / 4], [0, 0]);
-  return html`<div>${Plot.plot({
-    projection: {type: "mercator", domain: bboxFeat(...view), inset: 0},
-    width: 920, height: 540, style: {background: "#f4f7f4", borderRadius: "12px"},
-    marks: [
-      Plot.geo(nearStates, {fill: f => f.id === "08" ? "#b9c4bb" : "#e3e8e4", stroke: "#ffffff", strokeWidth: 1.4, clip: true}),
-      areaGeoD3 ? Plot.geo(areaGeoD3, {fill: d => fillSpec.colors[d.properties.areaId], fillOpacity: 0.9, stroke: pal.red, strokeWidth: 0.8 + 1.8 * t, clip: true}) : null,
-      t < 0.5 ? Plot.dot([center], {x: d => d[0], y: d => d[1], r: 9 + 14 * (0.5 - t), stroke: pal.red, strokeWidth: 2, fill: "none"}) : null,
-      Plot.text(stLabels, {x: d => d.c[0], y: d => d.c[1], text: "n", fontSize: fs + 2, fontWeight: 800, fill: "#7d8a82", letterSpacing: 2, stroke: "#f4f7f4", strokeWidth: 3, clip: true}),
-      Plot.dot(pts, {x: "lon", y: "lat", r: 3.6, fill: pal.ink, stroke: "#ffffff", strokeWidth: 1.2}),
-      Plot.text(pts, {x: "lon", y: "lat", text: "n", dx: 8, textAnchor: "start", fontSize: fs, fontWeight: 600, fill: pal.ink, stroke: "#ffffff", strokeWidth: 3}),
-      t > 0.55 ? Plot.text(areaPins, {x: "lon", y: "lat", text: "name", fontWeight: 800, fontSize: 13, fill: pal.ink, stroke: "#ffffff", strokeWidth: 3.5}) : null,
-      t < 0.5 ? Plot.text([{lon: center[0], lat: center[1]}], {x: "lon", y: "lat", text: ["Roosevelt National Forest"], dy: -(24 + 14 * (0.5 - t)), fontWeight: 800, fontSize: 13, fill: pal.red, stroke: "#ffffff", strokeWidth: 3.5}) : null
-    ].filter(Boolean)
-  })}<p class="muted" style="text-align:center"><b>Colorado, USA · Roosevelt National Forest.</b> Drag the slider: at zoom 0 you see Colorado and the states it borders; at 100 you see the four wilderness areas.</p></div>`;
-}
-```
-
-```{ojs}
-viewof cutCtl = {
-  const modes = ["Rawah", "Neota", "Comanche Peak", "Cache la Poudre", "Custom west–east", "Custom south–north"];
-  const mode = Inputs.radio(modes, {value: "Comanche Peak", label: "Cut the terrain along"});
-  const pos = Inputs.range([0, 100], {value: 50, step: 1, label: "Custom line position (%)", width: 760});
-  const speed = Inputs.select(new Map([["Slow", 500], ["Normal", 250], ["Fast", 110]]), {value: 250, label: "Speed"});
-  const btn = html`<button type="button" class="play-btn" aria-label="Play or pause the moving cut">▶ Play</button>`;
-  const hint = html`<div class="cut-hint">The two <b>Custom</b> options use the slider below: pick one, then drag the slider or press Play to sweep the line across the region.</div>`;
-  const panel = html`<div class="cut-panel">
-    <div class="cut-title">Cutting line</div>
-    ${mode}
-    ${hint}
-    <div class="cut-row">${pos}${btn}${speed}</div>
-  </div>`;
-  const emit = () => { panel.value = {mode: mode.value, pos: +pos.value}; panel.dispatchEvent(new Event("input", {bubbles: true})); };
-  const isCustom = () => mode.value.startsWith("Custom");
-  const sync = () => { pos.style.opacity = isCustom() ? 1 : 0.45; };
-  let timer = null, dir = 1;
-  const stop = () => { clearInterval(timer); timer = null; btn.textContent = "▶ Play"; btn.classList.remove("on"); };
-  const start = () => {
-    if (!isCustom()) { mode.value = "Custom west–east"; mode.dispatchEvent(new Event("input", {bubbles: true})); }
-    btn.textContent = "❚❚ Pause"; btn.classList.add("on");
-    clearInterval(timer);
-    timer = setInterval(() => {
-      let v = +pos.value + 2 * dir;
-      if (v >= 100) { v = 100; dir = -1; } else if (v <= 0) { v = 0; dir = 1; }
-      pos.value = v; pos.dispatchEvent(new Event("input", {bubbles: true}));
-    }, +speed.value);
-  };
-  btn.onclick = () => timer ? stop() : start();
-  speed.addEventListener("input", () => { if (timer) start(); });
-  mode.addEventListener("input", () => { sync(); emit(); });
-  pos.addEventListener("input", emit);
-  sync();
-  panel.value = {mode: mode.value, pos: +pos.value};
-  invalidation.then(stop);
-  return panel;
-}
-```
-
-```{ojs}
-//| output: false
-tMode = cutCtl.mode
-tPos = cutCtl.pos
-```
-
-```{ojs}
-//| output: false
-areaGeoD3 = {
-  if (!areaGeo) return null;
-  const flip = g => g.type === "Polygon"
-    ? {...g, coordinates: g.coordinates.map(r => r.slice().reverse())}
-    : {...g, coordinates: g.coordinates.map(poly => poly.map(r => r.slice().reverse()))};
-  return {...areaGeo, features: areaGeo.features.map(f => {
-    // d3 needs a feature smaller than a hemisphere; if it is larger, the ring winding is inverted
-    return d3.geoArea(f) > 2 * Math.PI ? {...f, geometry: flip(f.geometry)} : f;
-  })};
-}
-```
-
-```{ojs}
-//| output: false
-tLine = {
-  if (!areaGeo) return null;
-  const xs = [], ys = [];
-  const walk = c => typeof c[0] === "number" ? (xs.push(c[0]), ys.push(c[1])) : c.forEach(walk);
-  areaGeo.features.forEach(f => walk(f.geometry.coordinates));
-  const w = d3.min(xs), e = d3.max(xs), s0 = d3.min(ys), n = d3.max(ys);
-  const pin = areaPins.find(a => a.name === tMode);
-  if (pin) return {a: [w - 0.03, pin.lat], b: [e + 0.03, pin.lat], dir: "west → east", label: `${pin.lat.toFixed(3)}°N`};
-  const t = tPos / 100;
-  if (tMode === "Custom west–east") {
-    const lat = s0 + t * (n - s0);
-    return {a: [w - 0.03, lat], b: [e + 0.03, lat], dir: "west → east", label: `${lat.toFixed(3)}°N`};
-  }
-  const lon = w + t * (e - w);
-  return {a: [lon, s0 - 0.03], b: [lon, n + 0.03], dir: "south → north", label: `${Math.abs(lon).toFixed(3)}°W`};
-}
-```
-
-```{ojs}
-//| output: false
-geoView = {
-  if (!areaGeoD3 || !tLine) return html`<p class="muted">The wilderness boundaries are not available (see the message above), so the geoshape cannot be drawn.</p>`;
-  const cent = areaGeoD3.features.map(f => ({id: f.properties.areaId, c: d3.geoCentroid(f)}));
-  return Plot.plot({
-    projection: {type: "mercator", domain: areaGeoD3, inset: 24},
-    title: "Colorado, USA · Roosevelt National Forest",
-    subtitle: "Four wilderness areas, northern Front Range",
-    width: 600, height: 480,
-    marks: [
-      colorado ? Plot.geo(colorado, {fill: "#e3e8e4", stroke: "#8f9b93", strokeWidth: 1.2}) : null,
-      Plot.geo(areaGeoD3, {fill: d => fillSpec.colors[d.properties.areaId], fillOpacity: 0.85, stroke: "#ffffff", strokeWidth: 1.6,
-        title: d => d.properties.wildernessname}),
-      Plot.line([tLine.a, tLine.b], {x: d => d[0], y: d => d[1], stroke: pal.red, strokeWidth: 2.6, strokeDasharray: "7 5"}),
-      Plot.text(cent, {x: d => d.c[0], y: d => d.c[1], text: d => areaNames[d.id], fontWeight: 700, fontSize: 12, fill: pal.ink, stroke: "#ffffff", strokeWidth: 3})
-    ].filter(Boolean)
-  });
-}
-```
-
-```{ojs}
-//| output: false
-terrainElevation = {
-  const cache = new Map(), Z = 11, n = 2 ** Z;
-  const getTile = (x, y) => {
-    const key = `${Z}/${x}/${y}`;
-    if (!cache.has(key)) {
-      cache.set(key, new Promise((resolve, reject) => {
-        const img = new Image();
-        img.crossOrigin = "anonymous";
-        img.onload = () => {
-          const c = document.createElement("canvas");
-          c.width = c.height = 256;
-          const ctx = c.getContext("2d", {willReadFrequently: true});
-          ctx.drawImage(img, 0, 0);
-          resolve(ctx.getImageData(0, 0, 256, 256).data);
-        };
-        img.onerror = () => reject(new Error(`could not load elevation tile ${key}`));
-        img.src = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${key}.png`;
-      }));
-    }
-    return cache.get(key);
-  };
-  return async (lon, lat) => {
-    const r = lat * Math.PI / 180;
-    const xf = (lon + 180) / 360 * n;
-    const yf = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n;
-    const tx = Math.floor(xf), ty = Math.floor(yf);
-    const px = Math.min(255, Math.floor((xf - tx) * 256)), py = Math.min(255, Math.floor((yf - ty) * 256));
-    const d = await getTile(tx, ty);
-    const i = 4 * (py * 256 + px);
-    return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768;
-  };
-}
-```
-
-```{ojs}
-//| output: false
-profile = {
-  if (!areaGeo || !tLine) return {error: "no boundaries"};
-  const N = 360;
-  const pts = d3.range(N + 1).map(i => {
-    const t = i / N;
-    return [tLine.a[0] + t * (tLine.b[0] - tLine.a[0]), tLine.a[1] + t * (tLine.b[1] - tLine.a[1])];
-  });
-  const km = pts.map(p => d3.geoDistance(tLine.a, p) * 6371.0088);
-  try {
-    const elev = await Promise.all(pts.map(p => terrainElevation(p[0], p[1])));
-    const area = pts.map(p => {
-      for (const f of areaGeoD3.features) if (d3.geoContains(f, p)) return f.properties.areaId;
-      return 0;
-    });
-    return {rows: pts.map((p, i) => ({lon: p[0], lat: p[1], km: km[i], kmNext: km[Math.min(i + 1, N)], elev: elev[i], area: area[i]}))};
-  } catch (err) {
-    return {error: err.message};
-  }
-}
-```
-
-```{ojs}
-//| output: false
-profView = {
-  if (profile.error) return html`<div class="note warn"><b>The cross-section could not be drawn:</b> <code>${profile.error}</code>. It needs an internet connection to read the elevation tiles.</div>`;
-  const rows = profile.rows;
-  const col = a => a ? fillSpec.colors[a] : "#cfd8d0";
-  const lo = Math.floor((d3.min(rows, d => d.elev) - 100) / 100) * 100;
-  const hi = Math.ceil((d3.max(rows, d => d.elev) + 150) / 100) * 100;
-  const segs = []; let cur = null;
-  rows.forEach(r => {
-    if (!r.area) { cur = null; return; }
-    if (!cur || cur.area !== r.area) { cur = {area: r.area, start: r.km, end: r.kmNext, top: r.elev}; segs.push(cur); }
-    else { cur.end = r.kmNext; cur.top = Math.max(cur.top, r.elev); }
-  });
-  const chart = Plot.plot({
-    title: "Elevation cross-section · Colorado, USA · Roosevelt National Forest",
-    width: 600, height: 480, marginLeft: 66, marginBottom: 46, marginTop: 24,
-    x: {label: `Distance along the line (km), ${tLine.dir} at ${tLine.label}`, grid: true},
-    y: {domain: [lo, hi], label: "Elevation (m)  ↑", grid: true},
-    marks: [
-      Plot.rectY(rows, {x1: "km", x2: "kmNext", y1: lo, y2: "elev", fill: d => col(d.area), inset: -0.3,
-        title: d => `${d.km.toFixed(1)} km · ${Math.round(d.elev).toLocaleString()} m\n${d.area ? areaNames[d.area] + " Wilderness" : "outside the four areas"}`}),
-      Plot.lineY(rows, {x: "km", y: "elev", stroke: pal.ink, strokeWidth: 1.3}),
-      Plot.text(segs, {x: d => (d.start + d.end) / 2, y: d => d.top, text: d => areaNames[d.area], dy: -9, fontWeight: 700, fill: pal.forest, stroke: "#ffffff", strokeWidth: 3}),
-      Plot.ruleY([lo])
-    ]
-  });
-  const inside = segs.map(g => `${areaNames[g.area]}`).join(", ") || "none of the four areas";
-  return html`<div>${chart}<p class="muted">Colored slices are inside a wilderness area (same colors as the shape on the left); grey is outside. This line crosses: <b>${inside}</b>. The vertical scale is exaggerated compared with the horizontal one. Terrain data: AWS Terrain Tiles, about 60 m resolution.</p></div>`;
-}
-```
-
-```{ojs}
-html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px;align-items:start">
-  <div>${geoView}${fillSpec.legend}</div>
-  <div>${profView}</div>
-</div>`
-```
-
-
-<div class="note"><b>How to read it.</b> Cover types live in elevation bands: Cottonwood/Willow and Ponderosa at the bottom, Lodgepole and Spruce/Fir in the middle, Krummholz near the treeline. Cut the terrain along <i>Cache la Poudre</i> and then along <i>Neota</i>: you are walking through very different elevation worlds, which is exactly the signal the model uses.</div>
-
 ## Height: which cover type lives at which elevation {#height}
 
 The cross-section above shows the *terrain*. This one shows what *grows* on it. Each column is one wilderness area seen from the side: height (m) goes up, and each 100 m slice is split by the share of cells of each cover type (test set, real labels). Notice how the types stack up like layers of a cake, almost the same way in every area. That is why Elevation is the strongest feature.
@@ -689,6 +276,45 @@ viewof expArea = Inputs.radio(["All four areas", ...[1, 2, 3, 4].map(a => areaNa
 ```
 
 <div class="note"><b>How to read it.</b> Where the left column and the right bars agree (Ponderosa Pine at the bottom, Spruce/Fir and Krummholz at the top), the model has learned something real about the forest, not just a statistical trick. Where several bars overlap, such as Lodgepole Pine, Aspen and Spruce/Fir between about 2,800 and 3,300 m, elevation alone cannot decide, and that is exactly where the confusion matrix shows the model's mistakes. The ranges on the right come from published references and are <i>approximate</i>: they vary with slope direction (north-facing slopes hold forest types lower), moisture and fire history, which the model sees through <code>Aspect</code>, the hydrology distances and the soil type.<br><br><b>References:</b> Peet, R. K. (1981), <a href="https://doi.org/10.1007/BF00240202">Forest vegetation of the Colorado Front Range</a>, <i>Vegetatio</i>; Colorado State University, Natural Resource Ecology Laboratory, <a href="https://www.nrel.colostate.edu/projects/LandCenter/vft-s/Field_trip/Ponderosa_pine.html">Ponderosa pine</a>, <a href="https://www.nrel.colostate.edu/projects/LandCenter/vft-s/Field_trip/Lodgepole_pine.html">Lodgepole pine</a> and <a href="https://www.nrel.colostate.edu/projects/LandCenter/vft-s/Field_trip/Spruce_fir.html">Spruce-fir</a> type descriptions; Colorado Parks and Wildlife, <a href="https://cpw.state.co.us/conservation/Pages/CON-Forest-Woodland.aspx">Forest and woodland habitats</a> (aspen); WWF, <a href="https://ecoregions.worldwildlife.org/ecoregions/na0511">Colorado Rockies forests</a>.</div>
+
+## The forest in 3D: real vs. predicted, region by region {#explorer}
+
+Each sheet of this map is the terrain above one elevation level, and the four wilderness areas are painted onto it with the cover type found at each height. It plays a short guided tour on its own: first each region, then each tree type, with the real and predicted counts. You can also drag to rotate, scroll to zoom and press **Show model mistakes**.
+
+<iframe src="explorer3d.html?embed=1" title="3D map of the four wilderness areas, real vs. predicted" style="width:100%;height:900px;border:1px solid #d6ded8;border-radius:12px;background:#f3efe4" loading="lazy"></iframe>
+
+<p class="muted">If the map does not load, open <a href="explorer3d.html" target="_blank">the map on its own page</a>.</p>
+
+```{ojs}
+//| output: false
+areaSummary = FileAttachment("results/area_summary.json").json()
+areaPred = FileAttachment("results/area_predictions.json").json().catch(() => null)
+predSample = FileAttachment("results/predictions_sample.json").json().catch(() => null)
+```
+
+```{ojs}
+{
+  if (!areaPred) return html`<p class="muted">Run the export cell in the notebook to see the per-region comparison.</p>`;
+  const fmt = d3.format(","), ids = [1, 2, 3, 4];
+  const errs = predSample ? predSample.sample.filter(r => r.true !== r.pred) : [];
+  const dist = o => { const t = d3.sum(Object.values(o)); return Object.entries(o).map(([k, v]) => [+k - 1, v / t]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]); };
+  const bar = o => `<div class="mstack">${dist(o).map(([i, v]) => `<b title="${classes[i].name} ${(v * 100).toFixed(1)}%" style="width:${v * 100}%;background:${classColor[i]}"></b>`).join("")}</div>`;
+  const cards = ids.map(id => {
+    const ap = areaPred[id], s = areaSummary[id], wrong = ap.n - Math.round(ap.accuracy * ap.n);
+    const rows = classes.map((c, i) => [i, ap.real[i + 1] || 0, ap.pred[i + 1] || 0]).filter(r => r[1] || r[2]).sort((a, b) => b[1] - a[1])
+      .map(([i, r, p]) => { const d = p - r; return `<tr><td><i style="background:${classColor[i]}"></i>${classes[i].name}</td><td>${fmt(r)}</td><td>${fmt(p)}</td><td class="${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? "+" : ""}${fmt(d)}</td></tr>`; }).join("");
+    const m = {}; errs.filter(e => e.area === id).forEach(e => { const k = e.true + ">" + e.pred; m[k] = (m[k] || 0) + 1; });
+    const pairs = Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => { const [t, q] = k.split(">"); return `<span class="pr"><i style="background:${classColor[t - 1]}"></i>${classes[t - 1].name} → <i style="background:${classColor[q - 1]}"></i>${classes[q - 1].name} <b>×${v}</b></span>`; }).join("");
+    return `<div class="mcard"><h3>${s.name}</h3><small>${fmt(ap.n)} test cells · ${fmt(s.elev_p05)}–${fmt(s.elev_p95)} m</small><br><small><b>${fmt(wrong)} wrong</b> (${(wrong / ap.n * 100).toFixed(1)}%) · ${(ap.accuracy * 100).toFixed(1)}% right</small>
+      <table><tr><th>Cover type</th><th>Real</th><th>Predicted</th><th>Diff.</th></tr>${rows}</table>
+      <div class="mrow"><em>Real</em>${bar(ap.real)}</div><div class="mrow"><em>Predicted</em>${bar(ap.pred)}</div>
+      ${pairs ? `<div class="msec">Most common mistakes (real → predicted, in the sample)</div>${pairs}` : ""}</div>`;
+  });
+  const div = html`<div class="mcards"></div>`;
+  div.innerHTML = cards.join("");
+  return div;
+}
+```
 
 ## 2. What does each feature mean? {#dictionary}
 
