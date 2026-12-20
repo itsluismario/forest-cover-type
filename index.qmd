@@ -178,7 +178,7 @@ Stunted, wind-shaped trees at the treeline, at the highest elevations: about 3,2
 
 ## Height: which cover type lives at which elevation {#height}
 
-The cross-section above shows the *terrain*. This one shows what *grows* on it. Each column is one wilderness area seen from the side: height (m) goes up, and each 100 m slice is split by the share of cells of each cover type (test set, real labels). Notice how the types stack up like layers of a cake, almost the same way in every area. That is why Elevation is the strongest feature.
+This chart shows what *grows* at each height. Each column is one wilderness area seen from the side: height (m) goes up, and each 100 m slice is split by the share of cells of each cover type (test set, real labels). Notice how the types stack up like layers of a cake, almost the same way in every area. That is why Elevation is the strongest feature.
 
 ```{ojs}
 elevBands = FileAttachment("results/elevation_bands.json").json()
@@ -194,10 +194,10 @@ viewof elevMode = Inputs.radio(["Share of cells in each slice", "Number of cells
   const norm = elevMode.startsWith("Share");
   const order = [1, 2, 3, 4].map(a => areaNames[a]);
   return Plot.plot({
-    width: 920, height: 520, marginLeft: 62, marginBottom: 40,
-    fx: {label: null, domain: order, padding: 0.12},
-    x: {label: norm ? "Share of cells →" : "Number of cells →", tickFormat: norm ? "%" : "s", ticks: 3, grid: true},
-    y: {label: "Elevation (m)  ↑", grid: true, domain: [1850, 3900]},
+    width: 960, height: 540, marginLeft: 62, marginRight: 20, marginBottom: 44,
+    fx: {label: null, domain: order, padding: 0.24},
+    x: {label: norm ? "Share of cells →" : "Number of cells →", tickFormat: norm ? "%" : "s", ticks: norm ? [0, 0.5, 1] : 2, grid: true},
+    y: {label: "Elevation (m)  ↑", grid: true, domain: [1700, 3900]},
     color: {domain: classes.map(c => c.name), range: classColor, legend: true},
     marks: [
       Plot.rectX(data, Plot.stackX({x: "n", y1: "lo", y2: "hi", fx: "area", fill: "type", offset: norm ? "normalize" : null, order: "value", inset: 0.2,
@@ -951,7 +951,7 @@ viewof expArea = Inputs.radio(["All four areas", ...[1, 2, 3, 4].map(a => areaNa
   const byKey = d3.rollup(rows, v => d3.sum(v, d => d.n), d => d.lo, d => d.cls);
   const data = [];
   for (const [lo, m] of byKey) for (const [cls, n] of m) data.push({lo, hi: lo + 100, cls, type: classes[cls - 1].name, n});
-  const dom = [1850, 3900];
+  const dom = [1500, 3900];
   const left = Plot.plot({
     width: 520, height: 520, marginLeft: 58, marginBottom: 40,
     title: usePred ? "Model prediction" : "Real labels (the model's predictions are not exported yet)",
@@ -976,8 +976,8 @@ viewof expArea = Inputs.radio(["All four areas", ...[1, 2, 3, 4].map(a => areaNa
       Plot.barY(zones, {x: "type", y1: "lo", y2: "hi", fill: "type", fillOpacity: 0.85, rx: 6,
         title: d => `${d.type}\n${d.lo.toLocaleString()}–${d.hi.toLocaleString()} m (${d.note})`}),
       Plot.barY(zones.filter(d => d.core), {x: "type", y1: "core", y2: "hi", fill: "type", rx: 6}),
-      Plot.text(zones, {x: "type", y: "hi", text: d => `${d.hi.toLocaleString()} m`, dy: -8, fontSize: 10, fill: "#5b6b61"}),
-      Plot.text(zones, {x: "type", y: "lo", text: d => `${d.lo.toLocaleString()} m`, dy: 10, fontSize: 10, fill: "#5b6b61"}),
+      Plot.text(zones, {x: "type", y: "hi", text: d => `${d.hi.toLocaleString()} m`, dy: -9, fontSize: 11, fill: "#1d2b22", stroke: "#fff", strokeWidth: 3}),
+      Plot.text(zones, {x: "type", y: "lo", text: d => `${d.lo.toLocaleString()} m`, dy: -9, fontSize: 11, fill: "#1d2b22", stroke: "#fff", strokeWidth: 3}),
       Plot.frame({stroke: "#cfd8d0"})
     ]
   });
