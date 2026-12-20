@@ -382,3 +382,37 @@ form[class*="-text"] input:focus { background: #fff; box-shadow: 0 0 0 2px var(-
 form[class*="-range"][style*="760"] { width: 100% !important; max-width: 100% !important; }
 form[class*="-range"][style*="760"] > div { flex: 1 1 420px; }
 form[class*="-range"][style*="760"] input[type="range"] { min-width: 380px; }
+
+/* ---------- 3D region map (MapLibre) ---------- */
+.geo-map { height: 640px; width: 100%; border-radius: 16px; overflow: hidden; border: 1px solid var(--line);
+  box-shadow: 0 6px 24px rgba(31, 77, 50, 0.15); background: #dfe8dc; margin: 0.4rem 0 0.6rem; }
+.geo-pin { display: flex; align-items: center; gap: 0.4rem; cursor: pointer; transform: translateY(-4px); }
+.geo-pin .dot { width: 26px; height: 26px; border-radius: 50%; background: var(--amber); color: #fff; font-weight: 700;
+  font-size: 0.85rem; display: flex; align-items: center; justify-content: center; border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
+.geo-pin .tag { background: rgba(255, 255, 255, 0.95); color: var(--forest); font-size: 0.78rem; font-weight: 600;
+  padding: 0.15rem 0.5rem; border-radius: 999px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); white-space: nowrap; }
+.maplibregl-popup-content { font-family: "Inter", sans-serif; border-radius: 12px; padding: 0.8rem 0.95rem; min-width: 250px; }
+.maplibregl-popup-content h4 { font-family: "Fraunces", serif; color: var(--forest); margin: 0 0 0.15rem; font-size: 1.05rem; }
+.maplibregl-popup-content .sub { font-size: 0.78rem; color: var(--muted); margin-bottom: 0.5rem; }
+.mini { display: grid; grid-template-columns: 112px 1fr 38px; gap: 0.4rem; align-items: center; font-size: 0.76rem; margin: 0.18rem 0; }
+.mini .bar { height: 9px; border-radius: 5px; background: #eef4ec; overflow: hidden; }
+.mini .bar i { display: block; height: 100%; border-radius: 5px; }
+.mini b { text-align: right; font-weight: 600; }
+
+.legend-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; font-size: 0.85rem; color: var(--ink); margin: 0.2rem 0 0.8rem; }
+.legend-row i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 0.35rem; vertical-align: -2px; border: 1px solid rgba(0,0,0,0.15); }
+.legend-row .grad { display: inline-block; width: 120px; height: 12px; border-radius: 6px; border: 1px solid rgba(0,0,0,0.15); }
+
+.loc-badge { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 12px; padding: 8px 16px;
+  background: #eef5ec; border: 1px solid var(--line); border-radius: 999px; font-size: 0.95rem; color: #1f4d32; }
+.loc-badge i { color: #a7c4a0; font-style: normal; }
+
+/* grouped controls for the terrain cut */
+.cut-panel { border: 1px solid var(--line, #d9e2db); background: #f7faf7; border-radius: 14px; padding: 14px 18px 12px; margin: 12px 0 18px; }
+.cut-panel .cut-title { font-weight: 700; color: var(--forest, #1f4d32); letter-spacing: .04em; text-transform: uppercase; font-size: .78rem; margin-bottom: 6px; }
+.cut-panel .cut-hint { font-size: .85rem; color: var(--muted, #5b6b61); margin: 4px 0 8px; }
+.cut-panel .cut-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.play-btn { border: 0; border-radius: 999px; padding: 8px 20px; font-weight: 700; cursor: pointer; background: var(--forest, #1f4d32); color: #fff; font-size: .95rem; transition: background .15s; }
+.play-btn:hover { background: #2f6b45; }
+.play-btn.on { background: #b5523b; }
