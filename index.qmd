@@ -928,10 +928,15 @@ Class 4 (Cottonwood/Willow, only 549 test rows) has the lowest recall at **0.851
 
 ### Confusion matrix on the full test set
 
-Each row is the **real** class, each column the **predicted** class, over all 116,203 test cells. A perfect model would be green only on the diagonal.
+Each row is the **real** class (the truth, from the dataset), each column the class the **model** predicted, over all 116,203 test cells. A perfect model would be green only on the diagonal. Pick a class below and every square is tagged from that class's point of view: **TP** (true positive), **FN** (false negative), **FP** (false positive) or **TN** (true negative).
 
 ```{ojs}
 viewof cmMode = chipRadio(["% of each real class", "Number of cells"], {value: "% of each real class", label: "Show"})
+```
+
+```{ojs}
+viewof cmFocus = chipRadio(new Map([["No tags", 0], ...classes.map(c => [c.label, c.id])]),
+  {value: 1, label: "Tag squares for", color: v => v === 0 ? "#5d6d62" : classColor[v - 1]})
 ```
 
 ```{ojs}
@@ -942,19 +947,37 @@ viewof cmMode = chipRadio(["% of each real class", "Number of cells"], {value: "
     return row.map((v, j) => ({t: i + 1, p: j + 1, v, total: t, pct: v / t}));
   });
   const pctMode = cmMode.startsWith("%");
+  const k = cmFocus;
+  const tagOf = d => d.t === k ? (d.p === k ? "TP" : "FN") : (d.p === k ? "FP" : "TN");
+  const tagColor = {TP: "#1d5d34", FN: "#b5321f", FP: "#b36a00", TN: "#5d6d62"};
+  const cname = k ? classes[k - 1].name : "";
+  const tagText = {TP: `real ${cname}, model said ${cname}`, FN: `real ${cname}, model said other`, FP: `real other, model said ${cname}`, TN: `real other, model said other`};
+  const counts = {};
+  if (k) {
+    const rowSum = d3.sum(cm[k - 1]), colSum = d3.sum(cm.map(r => r[k - 1])), tot = d3.sum(cm.flat()), tp = cm[k - 1][k - 1];
+    Object.assign(counts, {TP: tp, FN: rowSum - tp, FP: colSum - tp, TN: tot - rowSum - colSum + tp});
+  }
   const label = d => d.v === 0 ? "·" : pctMode ? (d.pct < 0.005 ? "<1%" : Math.round(d.pct * 100) + "%") : d.v.toLocaleString();
-  return Plot.plot({
+  const chart = Plot.plot({
     height: 470, marginLeft: 175, marginTop: 52, marginBottom: 10,
-    x: {domain: [0.5, 7.5], ticks: [1, 2, 3, 4, 5, 6, 7], tickFormat: p => String(p), label: "Predicted class  →", axis: "top", tickSize: 0},
-    y: {domain: [7.5, 0.5], ticks: [1, 2, 3, 4, 5, 6, 7], tickFormat: t => classes[t - 1].label, label: null, tickSize: 0},
+    x: {domain: [0.5, 7.5], ticks: [1, 2, 3, 4, 5, 6, 7], tickFormat: p => String(p), label: "MODEL: predicted class  →", axis: "top", tickSize: 0},
+    y: {domain: [7.5, 0.5], ticks: [1, 2, 3, 4, 5, 6, 7], tickFormat: t => classes[t - 1].label, label: "REAL: actual class (the truth)  ↓", tickSize: 0},
     color: {type: "sqrt", scheme: "YlGn", domain: [0, 1]},
     marks: [
       Plot.rect(cells, {x1: d => d.p - 0.5, x2: d => d.p + 0.5, y1: d => d.t - 0.5, y2: d => d.t + 0.5,
         fill: "pct", stroke: "#fff", strokeWidth: 2,
         title: d => `Real: ${classes[d.t - 1].label}\nPredicted: ${classes[d.p - 1].label}\n${d.v.toLocaleString()} cells (${(100 * d.pct).toFixed(1)}% of the real class)`}),
-      Plot.text(cells, {x: "p", y: "t", text: label, fill: d => d.pct > 0.5 ? "white" : pal.ink, fontWeight: d => d.t === d.p ? 700 : 400})
+      Plot.text(cells, {x: "p", y: "t", text: label, dy: k ? -9 : 0, fill: d => d.pct > 0.5 ? "white" : pal.ink, fontWeight: d => d.t === d.p ? 700 : 400}),
+      ...(k ? [
+        Plot.rect([{}], {x1: 0.5, x2: 7.5, y1: k - 0.5, y2: k + 0.5, fill: "none", stroke: "#1d2a22", strokeWidth: 2.5}),
+        Plot.rect([{}], {x1: k - 0.5, x2: k + 0.5, y1: 0.5, y2: 7.5, fill: "none", stroke: "#1d2a22", strokeWidth: 2.5}),
+        Plot.text(cells, {x: "p", y: "t", text: d => tagOf(d), dy: 12, fontSize: 12, fontWeight: 800, fill: d => d.pct > 0.5 ? "white" : tagColor[tagOf(d)]})
+      ] : [])
     ]
   });
+  const legend = k ? html`<div class="fgroup" style="margin:0.2rem 0 0.4rem;gap:0.4rem 1.1rem">
+    ${["TP", "FN", "FP", "TN"].map(t => html`<span style="font-size:0.88rem"><b style="color:${tagColor[t]}">${t}</b> ${tagText[t]}: <b>${counts[t].toLocaleString()}</b></span>`)}</div>` : html`<div></div>`;
+  return html`<div>${legend}${chart}</div>`;
 }
 ```
 
