@@ -210,112 +210,6 @@ viewof elevMode = Inputs.radio(["Share of cells in each slice", "Number of cells
 
 <div class="note"><b>How to read it.</b> Cache la Poudre is the lowest area (median 2,312 m) and is mostly Ponderosa Pine and Douglas-fir. Neota sits highest (median 3,240 m) and is mostly Spruce/Fir, while Comanche Peak reaches the highest cells (3,858 m). At the same height, the layers look alike across areas, so a model that knows the elevation already knows most of the cover type. The mixed zones, where two layers overlap, are exactly where the confusions of the confusion matrix happen.</div>
 
-## What the model predicted vs. what ecology says should grow there {#expected}
-
-Same vertical axis, two points of view. **Left:** for each 100 m slice, the share of cells the model *predicted* as each cover type. **Right:** the elevation range where each type is expected to grow according to forest-ecology references for the Colorado Front Range (floating bars; the overlaps are where several types can live together). If the model learned real ecology, the left column should look like the right one.
-
-```{ojs}
-//| output: false
-elevPred = FileAttachment("results/elevation_predicted.json").json().catch(() => null)
-expectedZones = [
-  {cls: 4, lo: 1800, hi: 2500, note: "river bottoms, approximate"},
-  {cls: 3, lo: 1524, hi: 2744, note: "5,000–9,000 ft"},
-  {cls: 6, lo: 1800, hi: 2800, note: "montane zone"},
-  {cls: 5, lo: 2286, hi: 3200, note: "7,500–10,500 ft"},
-  {cls: 2, lo: 1830, hi: 3354, note: "6,000–11,000 ft, mostly above 2,440 m", core: 2440},
-  {cls: 1, lo: 2750, hi: 3500, note: "subalpine zone, approximate"},
-  {cls: 7, lo: 3300, hi: 3600, note: "upper treeline, approximate"}
-]
-```
-
-```{ojs}
-viewof expArea = Inputs.radio(["All four areas", ...[1, 2, 3, 4].map(a => areaNames[a])], {value: "All four areas", label: "Show area"})
-```
-
-```{ojs}
-{
-  const usePred = !!elevPred;
-  const src = usePred ? elevPred : elevBands;
-  const rows = src.filter(d => expArea === "All four areas" || areaNames[d.area] === expArea);
-  const byKey = d3.rollup(rows, v => d3.sum(v, d => d.n), d => d.lo, d => d.cls);
-  const data = [];
-  for (const [lo, m] of byKey) for (const [cls, n] of m) data.push({lo, hi: lo + 100, cls, type: classes[cls - 1].name, n});
-  const dom = [1850, 3900];
-  const left = Plot.plot({
-    width: 520, height: 520, marginLeft: 58, marginBottom: 40,
-    title: usePred ? "Model prediction" : "Real labels (the model's predictions are not exported yet)",
-    x: {label: "Share of cells in the slice →", tickFormat: "%", ticks: 4, grid: true},
-    y: {label: "Elevation (m)  ↑", domain: dom, grid: true},
-    color: {domain: classes.map(c => c.name), range: classColor},
-    marks: [
-      Plot.rectX(data, Plot.stackX({x: "n", y1: "lo", y2: "hi", fill: "type", offset: "normalize", order: "value", inset: 0.2,
-        title: d => `${d.lo}–${d.hi} m\n${d.type}: ${d.n.toLocaleString()} cells`})),
-      Plot.frame({stroke: "#cfd8d0"})
-    ]
-  });
-  const zones = expectedZones.map(z => ({...z, type: classes[z.cls - 1].name}));
-  const order = zones.slice().sort((a, b) => (a.lo + a.hi) - (b.lo + b.hi)).map(z => z.type);
-  const right = Plot.plot({
-    width: 520, height: 520, marginLeft: 58, marginBottom: 90,
-    title: "Expected by forest ecology",
-    x: {label: null, domain: order, tickRotate: -35, padding: 0.25},
-    y: {label: null, domain: dom, grid: true},
-    color: {domain: classes.map(c => c.name), range: classColor},
-    marks: [
-      Plot.barY(zones, {x: "type", y1: "lo", y2: "hi", fill: "type", fillOpacity: 0.85, rx: 6,
-        title: d => `${d.type}\n${d.lo.toLocaleString()}–${d.hi.toLocaleString()} m (${d.note})`}),
-      Plot.barY(zones.filter(d => d.core), {x: "type", y1: "core", y2: "hi", fill: "type", rx: 6}),
-      Plot.text(zones, {x: "type", y: "hi", text: d => `${d.hi.toLocaleString()} m`, dy: -8, fontSize: 10, fill: "#5b6b61"}),
-      Plot.text(zones, {x: "type", y: "lo", text: d => `${d.lo.toLocaleString()} m`, dy: 10, fontSize: 10, fill: "#5b6b61"}),
-      Plot.frame({stroke: "#cfd8d0"})
-    ]
-  });
-  return html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px;align-items:start">
-    <div>${left}</div><div>${right}</div></div>`;
-}
-```
-
-<div class="note"><b>How to read it.</b> Where the left column and the right bars agree (Ponderosa Pine at the bottom, Spruce/Fir and Krummholz at the top), the model has learned something real about the forest, not just a statistical trick. Where several bars overlap, such as Lodgepole Pine, Aspen and Spruce/Fir between about 2,800 and 3,300 m, elevation alone cannot decide, and that is exactly where the confusion matrix shows the model's mistakes. The ranges on the right come from published references and are <i>approximate</i>: they vary with slope direction (north-facing slopes hold forest types lower), moisture and fire history, which the model sees through <code>Aspect</code>, the hydrology distances and the soil type.<br><br><b>References:</b> Peet, R. K. (1981), <a href="https://doi.org/10.1007/BF00240202">Forest vegetation of the Colorado Front Range</a>, <i>Vegetatio</i>; Colorado State University, Natural Resource Ecology Laboratory, <a href="https://www.nrel.colostate.edu/projects/LandCenter/vft-s/Field_trip/Ponderosa_pine.html">Ponderosa pine</a>, <a href="https://www.nrel.colostate.edu/projects/LandCenter/vft-s/Field_trip/Lodgepole_pine.html">Lodgepole pine</a> and <a href="https://www.nrel.colostate.edu/projects/LandCenter/vft-s/Field_trip/Spruce_fir.html">Spruce-fir</a> type descriptions; Colorado Parks and Wildlife, <a href="https://cpw.state.co.us/conservation/Pages/CON-Forest-Woodland.aspx">Forest and woodland habitats</a> (aspen); WWF, <a href="https://ecoregions.worldwildlife.org/ecoregions/na0511">Colorado Rockies forests</a>.</div>
-
-## The forest in 3D: real vs. predicted, region by region {#explorer}
-
-Each sheet of this map is the terrain above one elevation level, and the four wilderness areas are painted onto it with the cover type found at each height. It plays a short guided tour on its own: first each region, then each tree type, with the real and predicted counts. You can also drag to rotate, scroll to zoom and press **Show model mistakes**.
-
-<iframe src="explorer3d.html?embed=1" title="3D map of the four wilderness areas, real vs. predicted" style="width:100%;height:900px;border:1px solid #d6ded8;border-radius:12px;background:#f3efe4" loading="lazy"></iframe>
-
-<p class="muted">If the map does not load, open <a href="explorer3d.html" target="_blank">the map on its own page</a>.</p>
-
-```{ojs}
-//| output: false
-areaSummary = FileAttachment("results/area_summary.json").json()
-areaPred = FileAttachment("results/area_predictions.json").json().catch(() => null)
-predSample = FileAttachment("results/predictions_sample.json").json().catch(() => null)
-```
-
-```{ojs}
-{
-  if (!areaPred) return html`<p class="muted">Run the export cell in the notebook to see the per-region comparison.</p>`;
-  const fmt = d3.format(","), ids = [1, 2, 3, 4];
-  const errs = predSample ? predSample.sample.filter(r => r.true !== r.pred) : [];
-  const dist = o => { const t = d3.sum(Object.values(o)); return Object.entries(o).map(([k, v]) => [+k - 1, v / t]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]); };
-  const bar = o => `<div class="mstack">${dist(o).map(([i, v]) => `<b title="${classes[i].name} ${(v * 100).toFixed(1)}%" style="width:${v * 100}%;background:${classColor[i]}"></b>`).join("")}</div>`;
-  const cards = ids.map(id => {
-    const ap = areaPred[id], s = areaSummary[id], wrong = ap.n - Math.round(ap.accuracy * ap.n);
-    const rows = classes.map((c, i) => [i, ap.real[i + 1] || 0, ap.pred[i + 1] || 0]).filter(r => r[1] || r[2]).sort((a, b) => b[1] - a[1])
-      .map(([i, r, p]) => { const d = p - r; return `<tr><td><i style="background:${classColor[i]}"></i>${classes[i].name}</td><td>${fmt(r)}</td><td>${fmt(p)}</td><td class="${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? "+" : ""}${fmt(d)}</td></tr>`; }).join("");
-    const m = {}; errs.filter(e => e.area === id).forEach(e => { const k = e.true + ">" + e.pred; m[k] = (m[k] || 0) + 1; });
-    const pairs = Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => { const [t, q] = k.split(">"); return `<span class="pr"><i style="background:${classColor[t - 1]}"></i>${classes[t - 1].name} → <i style="background:${classColor[q - 1]}"></i>${classes[q - 1].name} <b>×${v}</b></span>`; }).join("");
-    return `<div class="mcard"><h3>${s.name}</h3><small>${fmt(ap.n)} test cells · ${fmt(s.elev_p05)}–${fmt(s.elev_p95)} m</small><br><small><b>${fmt(wrong)} wrong</b> (${(wrong / ap.n * 100).toFixed(1)}%) · ${(ap.accuracy * 100).toFixed(1)}% right</small>
-      <table><tr><th>Cover type</th><th>Real</th><th>Predicted</th><th>Diff.</th></tr>${rows}</table>
-      <div class="mrow"><em>Real</em>${bar(ap.real)}</div><div class="mrow"><em>Predicted</em>${bar(ap.pred)}</div>
-      ${pairs ? `<div class="msec">Most common mistakes (real → predicted, in the sample)</div>${pairs}` : ""}</div>`;
-  });
-  const div = html`<div class="mcards"></div>`;
-  div.innerHTML = cards.join("");
-  return div;
-}
-```
-
 ## 2. What does each feature mean? {#dictionary}
 
 The model sees **54 original features** (plus 4 we engineered). Filter by group or search by name. Definitions follow the UCI Covertype documentation; ranges come from our EDA.
@@ -974,62 +868,6 @@ viewof classMetric = Inputs.radio(
 
 Class 4 (Cottonwood/Willow, only 549 test rows) has the lowest recall at **0.851**, and it is most often confused with Class 3. Orange bars mark classes noticeably below the macro average.
 
-### A schematic map: real vs. predicted, cell by cell
-
-The dataset has **no coordinates**, so we cannot place each 30 m cell on a real map. What we do know for every cell is its **wilderness area** and its **elevation** — and elevation is the feature that separates the cover types best. So this chart is a *schematic map*: each column is one of the four wilderness areas, the vertical axis is elevation, and every dot is one cell from the held-out test set (horizontal position inside a column is random jitter). Switch between the real class and the predicted class, or show only the mistakes.
-
-```{ojs}
-payload = FileAttachment("results/predictions_sample.json").json()
-```
-
-```{ojs}
-areaNames = ({1: "Rawah", 2: "Neota", 3: "Comanche Peak", 4: "Cache la Poudre"})
-classColor = ["#2b7bb9", "#f28e2b", "#59a14f", "#e15759", "#edc948", "#b07aa1", "#6b4f3a"]
-jitter = i => ((i * 9301 + 49297) % 233280) / 233280 - 0.5
-mapData = payload.sample.map((d, i) => ({...d, jx: d.area + jitter(i) * 0.78, ok: d.true === d.pred}))
-mapTip = d => `${areaNames[d.area]} · ${d.elev} m\nReal: ${classes[d.true - 1].label}\nPredicted: ${classes[d.pred - 1].label}\nModel confidence: ${Math.round(d.conf * 100)}%${d.ok ? "" : "\n✗ mistake"}`
-```
-
-```{ojs}
-viewof mapView = Inputs.radio(["Real class", "Predicted class"], {value: "Real class", label: "Color cells by"})
-```
-
-```{ojs}
-viewof mapFocus = Inputs.radio(["All cells", "Mistakes only"], {value: "All cells", label: "Show"})
-```
-
-```{ojs}
-viewof mapClass = Inputs.select(
-  new Map([["All real classes", 0], ...classes.map(d => [d.label, d.id])]),
-  {value: 0, label: "Real class"}
-)
-```
-
-```{ojs}
-{
-  const rows = mapData.filter(d => !mapClass || d.true === mapClass);
-  const wrong = rows.filter(d => !d.ok), right = rows.filter(d => d.ok);
-  const only = mapFocus === "Mistakes only";
-  const key = mapView === "Real class" ? "true" : "pred";
-  const chart = Plot.plot({
-    height: 560, marginLeft: 72, marginBottom: 40, marginTop: 20,
-    x: {domain: [0.5, 4.5], ticks: [1, 2, 3, 4], tickFormat: a => areaNames[a], label: null, tickSize: 0},
-    y: {domain: [1850, 3850], label: "Elevation (m)  ↑", grid: true},
-    color: {domain: classes.map(d => d.id), range: classColor, legend: true, tickFormat: id => classes[id - 1].label},
-    marks: [
-      Plot.ruleX([1.5, 2.5, 3.5], {stroke: pal.sage, strokeDasharray: "4 4"}),
-      Plot.dot(right, {x: "jx", y: "elev", r: only ? 2 : 3, fill: d => only ? "#cfd8d0" : d[key],
-        fillOpacity: only ? 0.5 : 0.72, title: mapTip}),
-      Plot.dot(wrong, {x: "jx", y: "elev", r: 5.5, fill: d => d[key], stroke: pal.ink, strokeWidth: 1.6, title: mapTip})
-    ]
-  });
-  return html`<div>${chart}
-    <p class="muted">${rows.length.toLocaleString()} cells shown · <b>${wrong.length}</b> mistakes (${(100 * wrong.length / Math.max(rows.length, 1)).toFixed(1)}%). Mistakes have a dark outline. Hover a dot for details.</p></div>`;
-}
-```
-
-<div class="note"><b>What to look for.</b> Pick <i>Mistakes only</i>: the errors sit where two cover types share the same elevation band, mostly inside the large Spruce/Fir–Lodgepole zone. Pick the real class <i>4 · Cottonwood/Willow</i>: all of its cells live in the lowest elevations, mainly in Cache la Poudre. <b>Honest caveat:</b> to make rare classes visible, every class contributes at least 60 cells to this sample, so rare classes look more common here than in the forest. The accuracy in the sample is not the test accuracy; the matrix below uses all test cells.</div>
-
 ### Confusion matrix on the full test set
 
 Each row is the **real** class, each column the **predicted** class, over all 116,203 test cells. A perfect model would be green only on the diagonal.
@@ -1082,6 +920,171 @@ viewof cmMode = Inputs.radio(["% of each real class", "Number of cells"], {value
 
 - **Why we trust the model choice.** The tuned model beat the alternatives by many CV standard deviations (accuracy 0.908 vs. 0.881 for the best forest and 0.858 for default XGBoost, with standard deviations of about 0.002–0.003).
 - **Why we trust the test estimate.** The test set is large (116,203 rows, standard error about 0.05 percentage points) and was not used for any modeling decision.
+
+### What the model predicted vs. what ecology says should grow there {#expected}
+
+Same vertical axis, two points of view. **Left:** for each 100 m slice, the share of cells the model *predicted* as each cover type. **Right:** the elevation range where each type is expected to grow according to forest-ecology references for the Colorado Front Range (floating bars; the overlaps are where several types can live together). If the model learned real ecology, the left column should look like the right one.
+
+```{ojs}
+//| output: false
+elevPred = FileAttachment("results/elevation_predicted.json").json().catch(() => null)
+expectedZones = [
+  {cls: 4, lo: 1800, hi: 2500, note: "river bottoms, approximate"},
+  {cls: 3, lo: 1524, hi: 2744, note: "5,000–9,000 ft"},
+  {cls: 6, lo: 1800, hi: 2800, note: "montane zone"},
+  {cls: 5, lo: 2286, hi: 3200, note: "7,500–10,500 ft"},
+  {cls: 2, lo: 1830, hi: 3354, note: "6,000–11,000 ft, mostly above 2,440 m", core: 2440},
+  {cls: 1, lo: 2750, hi: 3500, note: "subalpine zone, approximate"},
+  {cls: 7, lo: 3300, hi: 3600, note: "upper treeline, approximate"}
+]
+```
+
+```{ojs}
+viewof expArea = Inputs.radio(["All four areas", ...[1, 2, 3, 4].map(a => areaNames[a])], {value: "All four areas", label: "Show area"})
+```
+
+```{ojs}
+{
+  const usePred = !!elevPred;
+  const src = usePred ? elevPred : elevBands;
+  const rows = src.filter(d => expArea === "All four areas" || areaNames[d.area] === expArea);
+  const byKey = d3.rollup(rows, v => d3.sum(v, d => d.n), d => d.lo, d => d.cls);
+  const data = [];
+  for (const [lo, m] of byKey) for (const [cls, n] of m) data.push({lo, hi: lo + 100, cls, type: classes[cls - 1].name, n});
+  const dom = [1850, 3900];
+  const left = Plot.plot({
+    width: 520, height: 520, marginLeft: 58, marginBottom: 40,
+    title: usePred ? "Model prediction" : "Real labels (the model's predictions are not exported yet)",
+    x: {label: "Share of cells in the slice →", tickFormat: "%", ticks: 4, grid: true},
+    y: {label: "Elevation (m)  ↑", domain: dom, grid: true},
+    color: {domain: classes.map(c => c.name), range: classColor},
+    marks: [
+      Plot.rectX(data, Plot.stackX({x: "n", y1: "lo", y2: "hi", fill: "type", offset: "normalize", order: "value", inset: 0.2,
+        title: d => `${d.lo}–${d.hi} m\n${d.type}: ${d.n.toLocaleString()} cells`})),
+      Plot.frame({stroke: "#cfd8d0"})
+    ]
+  });
+  const zones = expectedZones.map(z => ({...z, type: classes[z.cls - 1].name}));
+  const order = zones.slice().sort((a, b) => (a.lo + a.hi) - (b.lo + b.hi)).map(z => z.type);
+  const right = Plot.plot({
+    width: 520, height: 520, marginLeft: 58, marginBottom: 90,
+    title: "Expected by forest ecology",
+    x: {label: null, domain: order, tickRotate: -35, padding: 0.25},
+    y: {label: null, domain: dom, grid: true},
+    color: {domain: classes.map(c => c.name), range: classColor},
+    marks: [
+      Plot.barY(zones, {x: "type", y1: "lo", y2: "hi", fill: "type", fillOpacity: 0.85, rx: 6,
+        title: d => `${d.type}\n${d.lo.toLocaleString()}–${d.hi.toLocaleString()} m (${d.note})`}),
+      Plot.barY(zones.filter(d => d.core), {x: "type", y1: "core", y2: "hi", fill: "type", rx: 6}),
+      Plot.text(zones, {x: "type", y: "hi", text: d => `${d.hi.toLocaleString()} m`, dy: -8, fontSize: 10, fill: "#5b6b61"}),
+      Plot.text(zones, {x: "type", y: "lo", text: d => `${d.lo.toLocaleString()} m`, dy: 10, fontSize: 10, fill: "#5b6b61"}),
+      Plot.frame({stroke: "#cfd8d0"})
+    ]
+  });
+  return html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:18px;align-items:start">
+    <div>${left}</div><div>${right}</div></div>`;
+}
+```
+
+<div class="note"><b>How to read it.</b> Where the left column and the right bars agree (Ponderosa Pine at the bottom, Spruce/Fir and Krummholz at the top), the model has learned something real about the forest, not just a statistical trick. Where several bars overlap, such as Lodgepole Pine, Aspen and Spruce/Fir between about 2,800 and 3,300 m, elevation alone cannot decide, and that is exactly where the confusion matrix shows the model's mistakes. The ranges on the right come from published references and are <i>approximate</i>: they vary with slope direction (north-facing slopes hold forest types lower), moisture and fire history, which the model sees through <code>Aspect</code>, the hydrology distances and the soil type.<br><br><b>References:</b> Peet, R. K. (1981), <a href="https://doi.org/10.1007/BF00240202">Forest vegetation of the Colorado Front Range</a>, <i>Vegetatio</i>; Colorado State University, Natural Resource Ecology Laboratory, <a href="https://www.nrel.colostate.edu/projects/LandCenter/vft-s/Field_trip/Ponderosa_pine.html">Ponderosa pine</a>, <a href="https://www.nrel.colostate.edu/projects/LandCenter/vft-s/Field_trip/Lodgepole_pine.html">Lodgepole pine</a> and <a href="https://www.nrel.colostate.edu/projects/LandCenter/vft-s/Field_trip/Spruce_fir.html">Spruce-fir</a> type descriptions; Colorado Parks and Wildlife, <a href="https://cpw.state.co.us/conservation/Pages/CON-Forest-Woodland.aspx">Forest and woodland habitats</a> (aspen); WWF, <a href="https://ecoregions.worldwildlife.org/ecoregions/na0511">Colorado Rockies forests</a>.</div>
+
+### The forest in 3D: real vs. predicted, region by region {#explorer}
+
+Each sheet of this map is the terrain above one elevation level, and the four wilderness areas are painted onto it with the cover type found at each height. It plays a short guided tour on its own: first each region, then each tree type, with the real and predicted counts. You can also drag to rotate, scroll to zoom and press **Show model mistakes**.
+
+<iframe src="explorer3d.html?embed=1" title="3D map of the four wilderness areas, real vs. predicted" style="width:100%;height:900px;border:1px solid #d6ded8;border-radius:12px;background:#f3efe4" loading="lazy"></iframe>
+
+<p class="muted">If the map does not load, open <a href="explorer3d.html" target="_blank">the map on its own page</a>.</p>
+
+```{ojs}
+//| output: false
+areaSummary = FileAttachment("results/area_summary.json").json()
+areaPred = FileAttachment("results/area_predictions.json").json().catch(() => null)
+predSample = FileAttachment("results/predictions_sample.json").json().catch(() => null)
+```
+
+```{ojs}
+{
+  if (!areaPred) return html`<p class="muted">Run the export cell in the notebook to see the per-region comparison.</p>`;
+  const fmt = d3.format(","), ids = [1, 2, 3, 4];
+  const errs = predSample ? predSample.sample.filter(r => r.true !== r.pred) : [];
+  const dist = o => { const t = d3.sum(Object.values(o)); return Object.entries(o).map(([k, v]) => [+k - 1, v / t]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]); };
+  const bar = o => `<div class="mstack">${dist(o).map(([i, v]) => `<b title="${classes[i].name} ${(v * 100).toFixed(1)}%" style="width:${v * 100}%;background:${classColor[i]}"></b>`).join("")}</div>`;
+  const cards = ids.map(id => {
+    const ap = areaPred[id], s = areaSummary[id], wrong = ap.n - Math.round(ap.accuracy * ap.n);
+    const rows = classes.map((c, i) => [i, ap.real[i + 1] || 0, ap.pred[i + 1] || 0]).filter(r => r[1] || r[2]).sort((a, b) => b[1] - a[1])
+      .map(([i, r, p]) => { const d = p - r; return `<tr><td><i style="background:${classColor[i]}"></i>${classes[i].name}</td><td>${fmt(r)}</td><td>${fmt(p)}</td><td class="${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? "+" : ""}${fmt(d)}</td></tr>`; }).join("");
+    const m = {}; errs.filter(e => e.area === id).forEach(e => { const k = e.true + ">" + e.pred; m[k] = (m[k] || 0) + 1; });
+    const pairs = Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => { const [t, q] = k.split(">"); return `<span class="pr"><i style="background:${classColor[t - 1]}"></i>${classes[t - 1].name} → <i style="background:${classColor[q - 1]}"></i>${classes[q - 1].name} <b>×${v}</b></span>`; }).join("");
+    return `<div class="mcard"><h3>${s.name}</h3><small>${fmt(ap.n)} test cells · ${fmt(s.elev_p05)}–${fmt(s.elev_p95)} m</small><br><small><b>${fmt(wrong)} wrong</b> (${(wrong / ap.n * 100).toFixed(1)}%) · ${(ap.accuracy * 100).toFixed(1)}% right</small>
+      <table><tr><th>Cover type</th><th>Real</th><th>Predicted</th><th>Diff.</th></tr>${rows}</table>
+      <div class="mrow"><em>Real</em>${bar(ap.real)}</div><div class="mrow"><em>Predicted</em>${bar(ap.pred)}</div>
+      ${pairs ? `<div class="msec">Most common mistakes (real → predicted, in the sample)</div>${pairs}` : ""}</div>`;
+  });
+  const div = html`<div class="mcards"></div>`;
+  div.innerHTML = cards.join("");
+  return div;
+}
+```
+
+
+The 3D map is the overview. The flat chart below is the same information seen from the side, which makes the elevation bands and the mistakes easy to read.
+
+#### The same cells, flat: elevation by area
+
+The 3D map above and this chart show the same data. The dataset has **no coordinates**, so we cannot place each 30 m cell on a real map. What we do know for every cell is its **wilderness area** and its **elevation** — and elevation is the feature that separates the cover types best. So this chart is a *schematic map*: each column is one of the four wilderness areas, the vertical axis is elevation, and every dot is one cell from the held-out test set (horizontal position inside a column is random jitter). Switch between the real class and the predicted class, or show only the mistakes.
+
+```{ojs}
+payload = FileAttachment("results/predictions_sample.json").json()
+```
+
+```{ojs}
+areaNames = ({1: "Rawah", 2: "Neota", 3: "Comanche Peak", 4: "Cache la Poudre"})
+classColor = ["#2b7bb9", "#f28e2b", "#59a14f", "#e15759", "#edc948", "#b07aa1", "#6b4f3a"]
+jitter = i => ((i * 9301 + 49297) % 233280) / 233280 - 0.5
+mapData = payload.sample.map((d, i) => ({...d, jx: d.area + jitter(i) * 0.78, ok: d.true === d.pred}))
+mapTip = d => `${areaNames[d.area]} · ${d.elev} m\nReal: ${classes[d.true - 1].label}\nPredicted: ${classes[d.pred - 1].label}\nModel confidence: ${Math.round(d.conf * 100)}%${d.ok ? "" : "\n✗ mistake"}`
+```
+
+```{ojs}
+viewof mapView = Inputs.radio(["Real class", "Predicted class"], {value: "Real class", label: "Color cells by"})
+```
+
+```{ojs}
+viewof mapFocus = Inputs.radio(["All cells", "Mistakes only"], {value: "All cells", label: "Show"})
+```
+
+```{ojs}
+viewof mapClass = Inputs.select(
+  new Map([["All real classes", 0], ...classes.map(d => [d.label, d.id])]),
+  {value: 0, label: "Real class"}
+)
+```
+
+```{ojs}
+{
+  const rows = mapData.filter(d => !mapClass || d.true === mapClass);
+  const wrong = rows.filter(d => !d.ok), right = rows.filter(d => d.ok);
+  const only = mapFocus === "Mistakes only";
+  const key = mapView === "Real class" ? "true" : "pred";
+  const chart = Plot.plot({
+    height: 560, marginLeft: 72, marginBottom: 40, marginTop: 20,
+    x: {domain: [0.5, 4.5], ticks: [1, 2, 3, 4], tickFormat: a => areaNames[a], label: null, tickSize: 0},
+    y: {domain: [1850, 3850], label: "Elevation (m)  ↑", grid: true},
+    color: {domain: classes.map(d => d.id), range: classColor, legend: true, tickFormat: id => classes[id - 1].label},
+    marks: [
+      Plot.ruleX([1.5, 2.5, 3.5], {stroke: pal.sage, strokeDasharray: "4 4"}),
+      Plot.dot(right, {x: "jx", y: "elev", r: only ? 2 : 3, fill: d => only ? "#cfd8d0" : d[key],
+        fillOpacity: only ? 0.5 : 0.72, title: mapTip}),
+      Plot.dot(wrong, {x: "jx", y: "elev", r: 5.5, fill: d => d[key], stroke: pal.ink, strokeWidth: 1.6, title: mapTip})
+    ]
+  });
+  return html`<div>${chart}
+    <p class="muted">${rows.length.toLocaleString()} cells shown · <b>${wrong.length}</b> mistakes (${(100 * wrong.length / Math.max(rows.length, 1)).toFixed(1)}%). Mistakes have a dark outline. Hover a dot for details.</p></div>`;
+}
+```
+
+<div class="note"><b>What to look for.</b> Pick <i>Mistakes only</i>: the errors sit where two cover types share the same elevation band, mostly inside the large Spruce/Fir–Lodgepole zone. Pick the real class <i>4 · Cottonwood/Willow</i>: all of its cells live in the lowest elevations, mainly in Cache la Poudre. <b>Honest caveat:</b> to make rare classes visible, every class contributes at least 60 cells to this sample, so rare classes look more common here than in the forest. The accuracy in the sample is not the test accuracy; the matrix below uses all test cells.</div>
 
 ## 10. What we achieved {#achieved}
 

@@ -39,8 +39,8 @@ body.night .layer canvas{filter:brightness(.62) drop-shadow(0 2px 3px rgba(0,0,0
 #tip{position:fixed;z-index:50;pointer-events:none;background:#1d2b22;color:#fff;font-size:12px;line-height:1.5;padding:9px 11px;border-radius:8px;display:none;max-width:300px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
 #tip table{border-collapse:collapse;margin-top:4px}#tip td{padding:1px 8px 1px 0}
 #tip i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;padding:6px 24px 16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;align-items:start;padding:0 14px 0 10px}.layout .wrap{padding:0}.cards{display:grid;grid-template-columns:1fr;gap:12px;padding:6px 0 16px;max-height:660px;overflow-y:auto}@media(max-width:1050px){.layout{grid-template-columns:1fr}.cards{max-height:none}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:12px;min-width:0}
 .card h3{margin:0 0 2px;font-size:15px;color:var(--g)}
 .card small{color:var(--mut)}
 .card.hl{outline:2px solid var(--g)}
@@ -74,11 +74,11 @@ body.night .layer canvas{filter:brightness(.62) drop-shadow(0 2px 3px rgba(0,0,0
 </div>
 <div class="legend" id="legend"></div>
 <div class="legend" id="errkey" style="display:none;border-top:1px dashed var(--line)"><span><svg width="16" height="16"><circle cx="8" cy="8" r="6.5" fill="#fff"/><circle cx="8" cy="8" r="4.6" fill="#59a14f" stroke="#e11d1d" stroke-width="2.4"/></svg>A cell the model got wrong: red ring = mistake, fill = its <b>true</b> cover type</span><span style="color:var(--mut)">Position is approximate: only the elevation and area of each cell are known.</span></div>
-<div class="wrap">
+<div class="layout"><div class="wrap">
 <div class="pane" id="p1"><div class="ptitle"><b>Real (dataset labels)</b><small>The ground truth, held-out test set</small><em class="fc"></em></div><div class="stage" id="s1"></div></div>
 <div class="pane" id="p2"><div class="ptitle"><b>Predicted by the model</b><small>XGBoost on the held-out test set. Hover an area, or press Auto play, to compare with the real labels.</small><em class="fc"></em></div><div class="stage" id="s2"></div></div>
 </div>
-<div class="cards" id="cards"></div>
+<div class="cards" id="cards"></div></div>
 <div class="foot"><b>Honest limits.</b> The dataset has no coordinates, so each area is filled with its overall mix of cover types, not with where each type grows inside it. Terrain: AWS Terrain Tiles. Area outlines: USDA Forest Service. Layers show terrain at or above each level, 200 m apart. Inside an area, colour speckle is proportional to the share of each cover type in that 100 m elevation slice. "Show model mistakes" fades the predicted side and marks the 110 misclassified cells of the 4,040-cell test sample. Each dot sits at the right elevation and area but at a random spot inside it, because the dataset has no coordinates.</div>
 <div id="tour"></div>
 <div id="tip"></div>
@@ -229,7 +229,7 @@ document.getElementById("cards").innerHTML=AREAS.slice().sort((a,b)=>a.id-b.id).
  <div class="row"><em>Real</em>${bar("real")}</div><div class="row"><em>Predicted</em>${bar("pred")}</div>
  ${pr?`<div class="sec">Most common mistakes (real → predicted, in the sample)</div>${pr}`:""}</div>`}).join("");
 document.querySelectorAll(".card").forEach(c=>{c.addEventListener("mouseenter",()=>{st.hover=+c.dataset.id;panes.forEach(drawOverlay);markCards()});c.addEventListener("mouseleave",()=>{st.hover=null;panes.forEach(drawOverlay);markCards()})});
-if(/[?&]embed/.test(location.search)){document.getElementById("cards").style.display="none"}
+if(/[?&]embed/.test(location.search)){document.getElementById("cards").style.display="none";document.querySelector(".layout").style.gridTemplateColumns="minmax(0,1fr)"}
 panes.forEach(drawOverlay);apply();
 // intro: show the stacked layers first, then glide into plan view
 let anim=null,introT=null,autoT=null;
